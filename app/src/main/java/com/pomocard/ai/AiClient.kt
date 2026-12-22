@@ -98,14 +98,6 @@ class AiClient(private val http: OkHttpClient = defaultHttp, private val now: ()
 
     private fun unreadable() = AiError(Trouble.Down, "The service sent a reply Pomocard couldn't read.")
 
-    private suspend fun Call.await(): Response = suspendCancellableCoroutine { waiting ->
-        waiting.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) = waiting.resumeWithException(e)
-            override fun onResponse(call: Call, response: Response) = waiting.resume(response) { _, late, _ -> late.close() }
-        })
-    }
-
     companion object {
         private const val CLAUDE_MAX_TOKENS = 16_000
         private const val MAX_REPLY_BYTES = 8L * 1024 * 1024
@@ -124,4 +116,13 @@ class AiClient(private val http: OkHttpClient = defaultHttp, private val now: ()
             .callTimeout(ANSWER_LIMIT_MINUTES, TimeUnit.MINUTES)
             .build()
     }
+}
+
+/** Waits for the answer without blocking a thread. */
+internal suspend fun Call.await(): Response = suspendCancellableCoroutine { waiting ->
+    waiting.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = waiting.resumeWithException(e)
+        override fun onResponse(call: Call, response: Response) = waiting.resume(response) { _, late, _ -> late.close() }
+    })
 }

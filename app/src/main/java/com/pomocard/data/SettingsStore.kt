@@ -1,16 +1,20 @@
 package com.pomocard.data
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pomocard.study.Focus
 import com.pomocard.study.Phase
 import com.pomocard.study.TimerLengths
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 
@@ -24,9 +28,12 @@ private val FOCUS_MINUTES = intPreferencesKey("focusMinutes")
 private val REST_MINUTES = intPreferencesKey("restMinutes")
 private val LONG_REST_MINUTES = intPreferencesKey("longRestMinutes")
 private val REMINDER = intPreferencesKey("reminderMinute")
+private val CHANGED_AT = longPreferencesKey("changedAt")
 
-class SettingsStore(private val context: Context) {
-    private val saved = context.dataStore.data
+class SettingsStore(private val store: DataStore<Preferences>, private val now: () -> Long = System::currentTimeMillis) {
+    constructor(context: Context) : this(context.dataStore)
+
+    private val saved = store.data
 
     /** The chosen theme, or null until the user picks one. */
     val theme: Flow<AppTheme?> = saved.map { all -> AppTheme.entries.find { it.name == all[THEME] } }
@@ -45,7 +52,10 @@ class SettingsStore(private val context: Context) {
     /** Minutes after midnight for the daily reminder, or null when it is off. */
     val reminder: Flow<Int?> = saved.map { it[REMINDER] }
 
-    suspend fun setTheme(theme: AppTheme) = change { it[THEME] = theme.name }
+    suspend fun setTheme(theme: AppTheme) = change {
+        it[THEME] = theme.name
+        it[CHANGED_AT] = maxOf(now(), (it[CHANGED_AT] ?: 0L) + 1)
+    }
 
     suspend fun setWelcomed() = change { it[WELCOMED] = true }
 
@@ -53,16 +63,37 @@ class SettingsStore(private val context: Context) {
         it[FOCUS_MINUTES] = lengths.focus
         it[REST_MINUTES] = lengths.rest
         it[LONG_REST_MINUTES] = lengths.longRest
+        it[CHANGED_AT] = maxOf(now(), (it[CHANGED_AT] ?: 0L) + 1)
     }
 
     suspend fun setFocus(focus: Focus?) = change { if (focus == null) it.remove(FOCUS) else it[FOCUS] = write(focus) }
 
     suspend fun setReminder(minute: Int?) = change { if (minute == null) it.remove(REMINDER) else it[REMINDER] = minute }
 
+    /** The theme and timer with the time they were last changed, or null when they never were. */
+    suspend fun toSync(): Pair<JSONObject, Long>? {
+        val time = saved.first()[CHANGED_AT] ?: return null
+        val timer = lengths.first()
+        return JSONObject().put("theme", theme.first()?.name)
+            .put("focus", timer.focus).put("rest", timer.rest).put("longRest", timer.longRest) to time
+    }
+
+    /** Takes over settings from the account, unless they were changed later on this phone. */
+    suspend fun applySynced(data: JSONObject, time: Long) = change { mine ->
+        if (time <= (mine[CHANGED_AT] ?: -1L)) return@change
+        AppTheme.entries.find { it.name == data.optString("theme") }?.let { mine[THEME] = it.name }
+        listOf("focus" to FOCUS_MINUTES, "rest" to REST_MINUTES, "longRest" to LONG_REST_MINUTES).forEach { (name, key) ->
+            data.optInt(name).takeIf { it in 1..MAX_MINUTES }?.let { mine[key] = it }
+        }
+        mine[CHANGED_AT] = time
+    }
+
     private suspend fun change(edit: (MutablePreferences) -> Unit) {
-        context.dataStore.edit(edit)
+        store.edit(edit)
     }
 }
+
+private const val MAX_MINUTES = 180
 
 private fun write(focus: Focus) = JSONObject()
     .put("phase", focus.phase.name).put("round", focus.round).put("length", focus.lengthMs).put("startedAt", focus.startedAt)

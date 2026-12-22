@@ -82,6 +82,7 @@ fun PomocardUi(app: PomocardApp) {
             app.db.aiDao(), app.jobs, FileReader(app), { MakeCardsWorker.start(app, it) }, { MakeCardsWorker.stop(app) },
         )
     }
+    val account = viewModel { AccountViewModel(app.sync, app.timer) }
     val setting by vm.theme.collectAsStateWithLifecycle()
     val loaded = setting ?: return
     val theme = loaded.chosen ?: if (isSystemInDarkTheme()) AppTheme.Dark else AppTheme.White
@@ -90,7 +91,7 @@ fun PomocardUi(app: PomocardApp) {
         Surface(Modifier.fillMaxSize()) {
             BoxWithConstraints {
                 val layout = Layout(maxWidth, maxHeight)
-                if (loaded.welcomed) AppFrame(app, vm, create, theme, layout) else WelcomeScreen(layout, vm::setWelcomed)
+                if (loaded.welcomed) AppFrame(app, vm, create, account, theme, layout) else WelcomeScreen(layout, account, vm::setWelcomed)
             }
         }
     }
@@ -107,7 +108,7 @@ private fun SystemBars(dark: Boolean) {
 }
 
 @Composable
-private fun AppFrame(app: PomocardApp, vm: LibraryViewModel, create: CreateViewModel, theme: AppTheme, layout: Layout) {
+private fun AppFrame(app: PomocardApp, vm: LibraryViewModel, create: CreateViewModel, account: AccountViewModel, theme: AppTheme, layout: Layout) {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val showTabs = Tab.entries.any { it.route == route }
@@ -133,7 +134,7 @@ private fun AppFrame(app: PomocardApp, vm: LibraryViewModel, create: CreateViewM
                 }
             }
             Screens(
-                app, vm, create, nav, theme, layout, selectedDeck, { selectedDeck = it }, { namingDeck = true }, Modifier.weight(1f),
+                app, vm, create, account, nav, theme, layout, selectedDeck, { selectedDeck = it }, { namingDeck = true }, Modifier.weight(1f),
             )
         }
         if (bottomBar) {
@@ -162,6 +163,7 @@ private fun Screens(
     app: PomocardApp,
     vm: LibraryViewModel,
     create: CreateViewModel,
+    account: AccountViewModel,
     nav: androidx.navigation.NavHostController,
     theme: AppTheme,
     layout: Layout,
@@ -235,6 +237,7 @@ private fun Screens(
             val keys by create.keys.collectAsStateWithLifecycle()
             SettingsScreen(
                 settings,
+                account,
                 theme,
                 keys.orEmpty(),
                 vm::setTheme,

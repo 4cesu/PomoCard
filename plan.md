@@ -273,7 +273,7 @@ One phase at a time. A phase is done only when its check passes on the emulator,
   *Check:* a round ends on time with the screen off.
 - [x] **Phase 6: Stats, reminder, backup.** (Done 2026-12-22. Export, reinstall and import checked.)
   *Check:* export, reinstall, import, and everything except API keys returns.
-- [ ] **Phase 7: Account and sync.** (2026-12-22: free Supabase project PomoCard made in Singapore, in the user's Pomocard organization. Table, privacy rules and keep-alive job written; `supabase/tests/privacy.sql` passes. **Still open:** Google sign-in setup, and the app side.) Google sign-in, sync, merge, sign out, delete account.
+- [ ] **Phase 7: Account and sync.** (2026-12-22: free Supabase project PomoCard made in Singapore, in the user's Pomocard organization. Table, privacy rules and keep-alive job written; `supabase/tests/privacy.sql` passes. Google sign-in set up in Google Cloud project `pomocard`, in Testing mode. Nobody has to be added by hand: Google exempts apps that only ask for name, email and profile ([rules](https://support.google.com/cloud/answer/15549945)). Asking for anything more ends that exemption. App side built, security review done and all findings fixed, two-phone tests pass. **Still open:** a real sign-in and sync on two devices.) Google sign-in, sync, merge, sign out, delete account.
   *Check:* make a deck on device A and it appears on device B. Study offline on both, reconnect, and
   no review is lost. One account cannot read another's data.
 - [ ] **Phase 8: Finish.** (Code and security reviews of Phases 2 to 6 done 2026-12-22 and all findings fixed. **Still open:** a TalkBack check, reviews of Phase 7, signed APK, real phone.) Accessibility, tablet layout, code and security review, signed APK.

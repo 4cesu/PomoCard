@@ -15,6 +15,7 @@ import com.pomocard.study.ReviewPoint
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 
+// Every edit gets a later time than the version it replaces, even when this phone's clock is behind. Sync relies on it.
 @Dao
 interface PomocardDao {
     @Query(
@@ -45,12 +46,12 @@ interface PomocardDao {
     )
     suspend fun dueCards(now: Long, deckId: String?): List<StudyCard>
 
-    @Query("UPDATE decks SET examDay = :examDay, updatedAt = :now WHERE id = :id")
+    @Query("UPDATE decks SET examDay = :examDay, updatedAt = MAX(:now, updatedAt + 1) WHERE id = :id")
     suspend fun setExamDay(id: String, examDay: Long?, now: Long)
 
     @Query(
         """
-        UPDATE schedules SET due = :latest, updatedAt = :now
+        UPDATE schedules SET due = :latest, updatedAt = MAX(:now, updatedAt + 1)
         WHERE due > :latest AND cardId IN (SELECT id FROM cards WHERE deckId = :deckId)
         """,
     )
@@ -119,13 +120,13 @@ interface PomocardDao {
     @Insert
     suspend fun insertDeck(deck: Deck)
 
-    @Query("UPDATE decks SET name = :name, updatedAt = :now WHERE id = :id")
+    @Query("UPDATE decks SET name = :name, updatedAt = MAX(:now, updatedAt + 1) WHERE id = :id")
     suspend fun renameDeck(id: String, name: String, now: Long)
 
-    @Query("UPDATE decks SET deleted = 1, updatedAt = :now WHERE id = :id")
+    @Query("UPDATE decks SET deleted = 1, updatedAt = MAX(:now, updatedAt + 1) WHERE id = :id")
     suspend fun deleteDeck(id: String, now: Long)
 
-    @Query("UPDATE cards SET deleted = 1, updatedAt = :now WHERE id = :id")
+    @Query("UPDATE cards SET deleted = 1, updatedAt = MAX(:now, updatedAt + 1) WHERE id = :id")
     suspend fun deleteCard(id: String, now: Long)
 
     @Upsert
@@ -133,6 +134,9 @@ interface PomocardDao {
 
     @Upsert
     suspend fun saveSchedule(schedule: Schedule)
+
+    @Query("SELECT updatedAt FROM schedules WHERE cardId = :cardId")
+    suspend fun scheduleTime(cardId: String): Long?
 
     @Insert
     suspend fun insertLog(log: ReviewLog)
@@ -147,9 +151,11 @@ interface PomocardDao {
     }
 
     @Transaction
-    suspend fun recordReview(schedule: Schedule, log: ReviewLog) {
-        saveSchedule(schedule)
+    suspend fun recordReview(schedule: Schedule, log: ReviewLog): Schedule {
+        val saved = schedule.copy(updatedAt = maxOf(schedule.updatedAt, (scheduleTime(schedule.cardId) ?: 0L) + 1))
+        saveSchedule(saved)
         insertLog(log)
+        return saved
     }
 }
 
@@ -164,13 +170,14 @@ class Converters {
 @Database(
     entities = [
         Deck::class, Card::class, Schedule::class, ReviewLog::class, FocusSession::class,
-        ApiKey::class, Job::class, JobPart::class, MadeCard::class,
+        ApiKey::class, Job::class, JobPart::class, MadeCard::class, Synced::class,
     ],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 @TypeConverters(Converters::class)
 abstract class PomocardDb : RoomDatabase() {
     abstract fun dao(): PomocardDao
     abstract fun aiDao(): AiDao
+    abstract fun syncDao(): SyncDao
 }

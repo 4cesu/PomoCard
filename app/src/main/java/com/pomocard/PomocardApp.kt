@@ -6,6 +6,10 @@ import com.pomocard.ai.AiClient
 import com.pomocard.ai.CardJobs
 import com.pomocard.ai.KeyRing
 import com.pomocard.ai.KeystoreBox
+import com.pomocard.ai.MakeCardsWorker
+import com.pomocard.cloud.AccountStore
+import com.pomocard.cloud.CloudApi
+import com.pomocard.cloud.Sync
 import com.pomocard.data.Backup
 import com.pomocard.data.DeckRepository
 import com.pomocard.data.PomocardDb
@@ -20,6 +24,7 @@ class PomocardApp : Application() {
     val box by lazy { KeystoreBox() }
     val ai by lazy { AiClient() }
     val backup by lazy { Backup(db, settings) }
+    val sync by lazy { Sync(db, settings, AccountStore(this, box), CloudApi(), { MakeCardsWorker.stop(this) }) }
     val timer by lazy { FocusTimer(settings, db.dao(), { TimerAlarm.set(this, it) }) }
     val jobs by lazy { CardJobs(db, KeyRing(db.aiDao(), box, ai), decks) }
 }

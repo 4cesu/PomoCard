@@ -54,11 +54,11 @@ class Backup(private val db: PomocardDb, private val settings: SettingsStore, pr
             val mySchedules = dao.allSchedules().associateBy { it.cardId }
             dao.saveDecks(file.decks.mapNotNull { theirs ->
                 val mine = myDecks[theirs.id]
-                if (mine?.deleted == true) theirs.copy(updatedAt = now()) else theirs.takeIf { mine == null || it.updatedAt > mine.updatedAt }
+                if (mine?.deleted == true) theirs.copy(updatedAt = maxOf(now(), mine.updatedAt + 1)) else theirs.takeIf { mine == null || it.updatedAt > mine.updatedAt }
             })
             dao.saveCards(file.cards.mapNotNull { theirs ->
                 val mine = myCards[theirs.id]
-                if (mine?.deleted == true) theirs.copy(updatedAt = now()) else theirs.takeIf { mine == null || it.updatedAt > mine.updatedAt }
+                if (mine?.deleted == true) theirs.copy(updatedAt = maxOf(now(), mine.updatedAt + 1)) else theirs.takeIf { mine == null || it.updatedAt > mine.updatedAt }
             })
             val inFile = file.schedules.associateBy { it.cardId }
             dao.saveSchedules(file.cards.mapNotNull { card ->
@@ -135,29 +135,29 @@ private fun <T> List<T>.toArray(write: (T) -> JSONObject) = JSONArray().also { a
 
 private fun <T> JSONArray.toList(read: (JSONObject) -> T) = List(length()) { read(getJSONObject(it)) }
 
-private fun write(deck: Deck) = JSONObject()
+internal fun write(deck: Deck) = JSONObject()
     .put("id", deck.id).put("name", deck.name).put("examDay", deck.examDay).put("createdAt", deck.createdAt).put("updatedAt", deck.updatedAt)
 
-private fun readDeck(json: JSONObject) = Deck(
+internal fun readDeck(json: JSONObject) = Deck(
     json.getString("id"), json.text("name"), if (json.has("examDay")) json.getLong("examDay").also { require(it in 0..MAX_DAY) } else null,
     json.time("createdAt"), json.time("updatedAt"),
 )
 
-private fun write(card: Card) = JSONObject()
+internal fun write(card: Card) = JSONObject()
     .put("id", card.id).put("deck", card.deckId).put("type", card.type.name).put("question", card.question).put("answer", card.answer)
     .put("wrong", JSONArray(card.wrongChoices)).put("source", card.source).put("createdAt", card.createdAt).put("updatedAt", card.updatedAt)
 
-private fun readCard(json: JSONObject) = Card(
+internal fun readCard(json: JSONObject) = Card(
     json.getString("id"), json.getString("deck"), CardType.valueOf(json.getString("type")), json.text("question"), json.text("answer"),
     json.getJSONArray("wrong").let { array -> List(array.length(), array::getString) }.also { all -> require(all.sumOf { it.length } <= MAX_CHARS) },
     if (json.has("source")) json.text("source") else null, json.time("createdAt"), json.time("updatedAt"),
 )
 
-private fun write(schedule: Schedule) = JSONObject()
+internal fun write(schedule: Schedule) = JSONObject()
     .put("card", schedule.cardId).put("state", schedule.state.name).put("step", schedule.step).put("stability", schedule.stability)
     .put("difficulty", schedule.difficulty).put("due", schedule.due).put("lastReview", schedule.lastReview).put("updatedAt", schedule.updatedAt)
 
-private fun readSchedule(json: JSONObject) = Schedule(
+internal fun readSchedule(json: JSONObject) = Schedule(
     json.getString("card"), CardState.valueOf(json.getString("state")), json.getInt("step"), json.getDouble("stability"),
     json.getDouble("difficulty"), json.time("due"), if (json.has("lastReview")) json.time("lastReview") else null, json.time("updatedAt"),
 ).also {
@@ -167,15 +167,15 @@ private fun readSchedule(json: JSONObject) = Schedule(
     require(if (it.state == CardState.New) it.difficulty == 0.0 else it.difficulty in 1.0..10.0) { "difficulty" }
 }
 
-private fun write(log: ReviewLog) = JSONObject()
+internal fun write(log: ReviewLog) = JSONObject()
     .put("id", log.id).put("card", log.cardId).put("rating", log.rating.name).put("at", log.reviewedAt).put("ms", log.durationMs)
 
-private fun readReview(json: JSONObject) = ReviewLog(
+internal fun readReview(json: JSONObject) = ReviewLog(
     json.getString("id"), json.getString("card"), Rating.valueOf(json.getString("rating")), json.time("at"), json.getLong("ms").coerceIn(0, DAY_MS),
 )
 
-private fun write(session: FocusSession) = JSONObject()
+internal fun write(session: FocusSession) = JSONObject()
     .put("id", session.id).put("at", session.startedAt).put("ms", session.focusMs).put("cards", session.cards)
 
-private fun readFocus(json: JSONObject) =
+internal fun readFocus(json: JSONObject) =
     FocusSession(json.getString("id"), json.time("at"), json.getLong("ms").coerceIn(0, DAY_MS), json.getInt("cards").coerceIn(0, MAX_ROUND_CARDS))

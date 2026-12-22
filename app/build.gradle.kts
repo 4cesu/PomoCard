@@ -20,8 +20,8 @@ android {
         applicationId = "com.pomocard"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
     }
 
     if (signingDir != null) {
@@ -74,6 +74,9 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime)
     implementation(libs.okhttp)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play)
+    implementation(libs.googleid)
     implementation(libs.pdfbox.android)
     constraints {
         // The PDF library asks for a 2022 version with known security holes.

@@ -71,7 +71,7 @@ class DeckRepository(private val dao: PomocardDao, private val clock: Clock = Cl
     suspend fun addCard(deckId: String, draft: CardDraft, source: String? = null) {
         val clean = draft.checked()
         val now = now()
-        val card = Card(newId(), deckId, clean.type, clean.question, clean.answer, clean.wrongChoices, source, now, now)
+        val card = Card(newId(), deckId, clean.type, clean.question, clean.answer, clean.wrongChoices, source?.withoutNul(), now, now)
         dao.addCard(card, newSchedule(card.id, now))
     }
 
@@ -84,7 +84,7 @@ class DeckRepository(private val dao: PomocardDao, private val clock: Clock = Cl
                 question = clean.question,
                 answer = clean.answer,
                 wrongChoices = clean.wrongChoices,
-                updatedAt = now(),
+                updatedAt = maxOf(now(), (dao.card(card.id)?.updatedAt ?: 0L) + 1),
             ),
         )
     }
@@ -108,8 +108,8 @@ class DeckRepository(private val dao: PomocardDao, private val clock: Clock = Cl
             lastReview = now,
             updatedAt = now,
         )
-        dao.recordReview(updated, ReviewLog(newId(), item.card.id, rating, now, durationMs))
-        return item.copy(schedule = updated)
+        val saved = dao.recordReview(updated, ReviewLog(newId(), item.card.id, rating, now, durationMs))
+        return item.copy(schedule = saved)
     }
 
     internal fun outcome(item: StudyCard, rating: Rating): Outcome {
@@ -149,8 +149,13 @@ class DeckRepository(private val dao: PomocardDao, private val clock: Clock = Cl
 
     private fun CardDraft.checked(): CardDraft {
         problem()?.let { throw IllegalArgumentException(it) }
-        return cleaned()
+        return cleaned().run {
+            copy(question = question.withoutNul(), answer = answer.withoutNul(), wrongChoices = wrongChoices.map { it.withoutNul() })
+        }
     }
+
+    /** Some PDFs contain this invisible character, and the account's database refuses it. */
+    private fun String.withoutNul() = replace("\u0000", "")
 
     private fun newId() = UUID.randomUUID().toString()
 }

@@ -55,6 +55,7 @@ private const val DEFAULT_REMINDER = 18 * 60
 @Composable
 fun SettingsScreen(
     vm: SettingsViewModel,
+    account: AccountViewModel,
     current: AppTheme,
     keys: List<ApiKey>,
     onTheme: (AppTheme) -> Unit,
@@ -76,6 +77,7 @@ fun SettingsScreen(
                 ThemeSwatch(theme, theme == current, { onTheme(theme) }, Modifier.weight(1f))
             }
         }
+        AccountSection(account)
         SectionTitle("Studying", Modifier.padding(top = 26.dp, bottom = 2.dp))
         SettingRow("AI keys", keysSummary(keys), onKeys)
         SettingRow("Timer", "${lengths.focus} min focus, ${lengths.rest} min break", onTimer)
