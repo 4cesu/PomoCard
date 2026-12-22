@@ -105,12 +105,12 @@ class KeyEditorViewModel(
     fun setEnabled(enabled: Boolean) {
         _form.update { it.copy(enabled = enabled) }
         val key = existing ?: return
-        viewModelScope.launch { existing = key.copy(enabled = enabled).also { dao.setKeyEnabled(it.id, enabled) } }
+        viewModelScope.launch { existing = key.copy(enabled = enabled).also { dao.setKeyEnabled(it.id, enabled, System.currentTimeMillis()) } }
     }
 
     fun delete(onDeleted: () -> Unit) {
         viewModelScope.launch {
-            existing?.let { dao.deleteKey(it) }
+            existing?.let { dao.deleteKey(it.id, System.currentTimeMillis()) }
             onDeleted()
         }
     }

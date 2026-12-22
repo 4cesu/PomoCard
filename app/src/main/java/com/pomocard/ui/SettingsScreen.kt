@@ -155,7 +155,7 @@ fun BackupScreen(vm: SettingsViewModel, onBack: () -> Unit) {
     val ready = status?.busy != true
     FormPage(spacing = 14) {
         ScreenTitle("Backup file", onBack = onBack)
-        SoftText("One file with all your decks, cards, review history and settings. Your AI keys are never in it.")
+        SoftText("One file with all your decks, cards, review history and settings. Your AI keys are never in it, but they come back when you sign in to your account.")
         StatusLine(status?.text, status?.isError == true)
         MainButton("Save a backup", { save.launch("Pomocard ${LocalDate.now()}.json") }, enabled = ready)
         SecondButton("Restore from a file", { if (ready) open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) })

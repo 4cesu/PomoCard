@@ -1,6 +1,8 @@
 package com.pomocard.cloud
 
 import androidx.room.withTransaction
+import com.pomocard.ai.SecretBox
+import com.pomocard.data.ApiKey
 import com.pomocard.data.PomocardDb
 import com.pomocard.data.Schedule
 import com.pomocard.data.SettingsStore
@@ -29,6 +31,7 @@ private const val SCHEDULE = "schedule"
 private const val REVIEW = "review"
 private const val FOCUS = "focus"
 private const val SETTINGS = "settings"
+private const val KEY = "key"
 private const val CHUNK = 200
 private const val EARLY_MS = 60_000L
 
@@ -46,12 +49,14 @@ class Sync(
     private val settings: SettingsStore,
     private val store: AccountStore,
     private val api: CloudApi,
+    private val box: SecretBox,
     /** Stops cards being made, before they are removed. */
     private val stopJobs: () -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val dao = db.dao()
     private val sent = db.syncDao()
+    private val ai = db.aiDao()
     private val lock = Mutex()
     private var waiting: Session? = null
     private val _status = MutableStateFlow(SyncStatus())
@@ -212,8 +217,27 @@ class Sync(
             dao.saveSchedules(items.read(SCHEDULE) { readSchedule(it.data) }.map { merge(mySchedules[it.cardId], it) })
             dao.addLogs(items.read(REVIEW) { readReview(it.data) })
             dao.addFocus(items.read(FOCUS) { readFocus(it.data) })
+            items.read(KEY) { readKey(it, box::lock) }.forEach { takeKey(it) }
             sent.markSent(items.map { Synced(it.kind, it.id, it.updatedAt) })
         }
+    }
+
+    private suspend fun takeKey(theirs: ApiKey) {
+        val all = ai.allKeys()
+        val mine = all.find { it.id == theirs.id }
+        if (theirs.updatedAt <= (mine?.updatedAt ?: -1)) return
+        if (theirs.deleted) return ai.putKey(theirs)
+        val secret = box.unlock(theirs.secret)
+        // The user may have typed the same key on both devices before they synced. One is enough.
+        all.filter {
+            it.id != theirs.id && !it.deleted && it.baseUrl == theirs.baseUrl && it.model == theirs.model &&
+                box.unlock(it.secret) == secret && sent.sentVersion(KEY, it.id) == null
+        }.forEach { ai.forgetKey(it.id) }
+        // A key that is resting here keeps resting, unless it was really changed.
+        val same = mine != null && !mine.deleted && mine.model == theirs.model && box.unlock(mine.secret) == secret
+        ai.putKey(
+            if (same) theirs.copy(status = mine.status, restingUntil = mine.restingUntil, strikes = mine.strikes, note = mine.note) else theirs,
+        )
     }
 
     /**
@@ -263,6 +287,11 @@ class Sync(
     private suspend fun unsentItems(): List<CloudItem> = buildList {
         settings.toSync()?.let { (data, time) ->
             if (time > (sent.sentVersion(SETTINGS, SETTINGS) ?: -1)) add(CloudItem(SETTINGS, SETTINGS, data, time, false))
+        }
+        sent.unsentKeys().forEach { key ->
+            // One this device can no longer unlock is left alone, so a good copy online stays.
+            val secret = if (key.deleted) "" else box.unlock(key.secret) ?: return@forEach
+            add(CloudItem(KEY, key.id, write(key, secret), key.updatedAt, key.deleted))
         }
         sent.unsentDecks().mapTo(this) { CloudItem(DECK, it.id, write(it), it.updatedAt, it.deleted) }
         sent.unsentCards().mapTo(this) { CloudItem(CARD, it.id, write(it), it.updatedAt, it.deleted) }

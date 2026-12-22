@@ -54,7 +54,7 @@ class SettingsViewModel(private val app: PomocardApp) : ViewModel() {
     fun restore(source: Uri) = work("Restoring your backup…") {
         val restored = app.backup.restore(withContext(Dispatchers.IO) { readText(app, source) })
         ReminderWorker.set(app, app.settings.reminder.first())
-        "Restored ${plural(restored.decks, "deck")} and ${plural(restored.cards, "card")}. Add your AI keys again if this is a new device."
+        "Restored ${plural(restored.decks, "deck")} and ${plural(restored.cards, "card")}. AI keys aren't in backup files. Sign in to get them back, or add them again."
     }
 
     private fun readText(context: Context, source: Uri): String {

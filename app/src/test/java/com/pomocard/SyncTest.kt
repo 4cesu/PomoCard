@@ -14,6 +14,7 @@ import com.pomocard.data.ApiKey
 import com.pomocard.data.AppTheme
 import com.pomocard.data.CardDraft
 import com.pomocard.data.DeckRepository
+import com.pomocard.data.KeyStatus
 import com.pomocard.data.FocusSession
 import com.pomocard.data.PomocardDb
 import com.pomocard.data.SettingsStore
@@ -59,13 +60,13 @@ class SyncTest {
         val db = Room.inMemoryDatabaseBuilder(context, PomocardDb::class.java).allowMainThreadQueries().build()
         private fun store() = PreferenceDataStoreFactory.create { File(context.cacheDir, "${UUID.randomUUID()}.preferences_pb") }
         val settings = SettingsStore(store()) { time }
-        private val box = object : SecretBox {
+        val box = object : SecretBox {
             override fun lock(text: String) = text.reversed()
             override fun unlock(locked: String) = locked.reversed()
         }
         val account = AccountStore(store(), box)
         var stopped = 0
-        val sync = Sync(db, settings, account, CloudApi(server.url("/").toString().trimEnd('/')) { time }, { stopped++ }) { time }
+        val sync = Sync(db, settings, account, CloudApi(server.url("/").toString().trimEnd('/')) { time }, box, { stopped++ }) { time }
         val repo = DeckRepository(db.dao(), object : Clock() {
             override fun getZone(): ZoneId = ZoneId.of("Asia/Manila")
             override fun withZone(zone: ZoneId) = this
@@ -75,6 +76,11 @@ class SyncTest {
         init {
             phones += this
         }
+
+        suspend fun addKey(id: String, secret: String, model: String = "m") =
+            db.aiDao().saveKey(ApiKey(id, AiService.Gemini, "Mine", AiService.Gemini.baseUrl, model, box.lock(secret), 0))
+
+        suspend fun secrets() = db.aiDao().keys().map { box.unlock(it.secret) }
 
         suspend fun signIn(user: String = "sam") = assertEquals(SyncResult.Done, sync.signIn(user, "nonce"))
         suspend fun sync() = assertEquals(SyncResult.Done, sync.sync())
@@ -94,18 +100,17 @@ class SyncTest {
     }
 
     @Test
-    fun `everything but the AI keys follows the user to a new phone`() = runBlocking {
+    fun `everything follows the user to a new phone`() = runBlocking {
         val old = Phone()
         val deck = old.repo.createDeck("Biology")
         repeat(450) { old.repo.addCard(deck, CardDraft(question = "Q$it", answer = "A")) }
         old.repo.review(old.repo.dueCards(deck).first(), Rating.Good, 900)
         old.db.dao().insertFocus(FocusSession("f", 5, 60_000, 3))
-        old.db.aiDao().saveKey(ApiKey("k", AiService.Gemini, "Mine", "https://x/", "m", "TOP-SECRET", 0))
+        old.addKey("k", "TOP-SECRET")
         old.settings.setTheme(AppTheme.Pink)
         old.settings.setLengths(TimerLengths(45, 10, 30))
         old.signIn()
         assertEquals(0, old.sync.unsent())
-        assertFalse("TOP-SECRET" in cloud.everythingReceived)
 
         val new = Phone().apply { signIn() }
         val (a, b) = old.db.dao() to new.db.dao()
@@ -114,6 +119,8 @@ class SyncTest {
         assertEquals(a.allSchedules().toSet(), b.allSchedules().toSet())
         assertEquals(a.allLogs(), b.allLogs())
         assertEquals(a.allFocus(), b.allFocus())
+        assertEquals(old.db.aiDao().keys(), new.db.aiDao().keys())
+        assertEquals("TOP-SECRET", new.secrets().single())
         assertEquals(AppTheme.Pink to TimerLengths(45, 10, 30), new.settings.theme.first() to new.settings.lengths.first())
         assertEquals("sam@example.com", new.sync.account.first()!!.email)
         val sent = cloud.saves
@@ -185,9 +192,43 @@ class SyncTest {
     }
 
     @Test
+    fun `AI keys change and disappear on every phone, but a resting key rests only where it ran out`() = runBlocking {
+        val a = Phone().apply { addKey("k", "ONE"); signIn() }
+        // The same key typed on the second phone doesn't show up twice, but one for another model stays.
+        val b = Phone().apply { addKey("typed-again", "ONE"); addKey("other-model", "ONE", "m2"); signIn() }
+        assertEquals(setOf("k", "other-model"), b.db.aiDao().keys().map { it.id }.toSet())
+        a.sync()
+        a.db.aiDao().setKeyStatus("k", KeyStatus.Resting, 99, 2, "Limit")
+        assertEquals("resting isn't synced", 0, a.sync.unsent())
+        b.db.aiDao().setKeyEnabled("k", false, System.currentTimeMillis())
+        listOf(b, a).forEach { it.sync() }
+        a.db.aiDao().keys().single { it.id == "k" }.let { assertEquals(false to KeyStatus.Resting, it.enabled to it.status) }
+        b.addKey("k", "TWO")
+        listOf(b, a).forEach { it.sync() }
+        assertTrue("TWO" in a.secrets())
+        assertEquals(KeyStatus.Ready, a.db.aiDao().keys().single { it.id == "k" }.status)
+
+        a.db.aiDao().deleteKey("k", System.currentTimeMillis())
+        listOf(a, b).forEach { it.sync() }
+        assertEquals(listOf("other-model"), b.db.aiDao().keys().map { it.id })
+        assertFalse("a deleted key is wiped online too", "TWO" in cloud.contents)
+    }
+
+    @Test
+    fun `a key from the account can't point a known service at another address`() = runBlocking {
+        val a = Phone()
+        a.db.aiDao().saveKey(ApiKey("bad", AiService.Gemini, "x", "https://evil.example/", "m", a.box.lock("ONE"), 0))
+        a.db.aiDao().saveKey(ApiKey("open", AiService.Custom, "x", "http://plain.example/", "m", a.box.lock("ONE"), 1))
+        a.signIn()
+        val b = Phone().apply { signIn() }
+        assertEquals(AiService.Gemini.baseUrl, b.db.aiDao().keys().single().baseUrl)
+    }
+
+    @Test
     fun `another person's decks are never added to an account without asking`() = runBlocking {
         val phone = Phone()
         phone.repo.createDeck("Sam's")
+        phone.addKey("k", "SAMS-KEY")
         phone.signIn("sam")
         phone.sync.signOut(removeDecks = false)
 
@@ -201,7 +242,8 @@ class SyncTest {
         assertEquals(SyncResult.Done, phone.sync.choose(removeDecks = true))
         assertTrue(phone.db.dao().allDecks().isEmpty())
         assertEquals(1, phone.stopped)
-        assertEquals(0 to 1, cloud.sizeOf("kim") to cloud.sizeOf("sam"))
+        assertTrue(phone.secrets().isEmpty())
+        assertEquals(0 to 2, cloud.sizeOf("kim") to cloud.sizeOf("sam"))
 
         phone.repo.createDeck("Kim's")
         phone.sync()
@@ -274,12 +316,11 @@ private class FakeCloud : Dispatcher() {
     private var count = 0
     private val passes = mutableMapOf<String, String>()
     private val renewable = mutableMapOf<String, String>()
-    private val received = StringBuilder()
     var broken = false
     var renewals = 0
     var saves = 0
     val size get() = accounts.values.sumOf { it.size }
-    val everythingReceived get() = received.toString()
+    val contents get() = accounts.toString()
 
     fun sizeOf(user: String) = accounts[user]?.size ?: 0
 
@@ -295,7 +336,6 @@ private class FakeCloud : Dispatcher() {
     @Synchronized
     override fun dispatch(request: RecordedRequest): MockResponse {
         val body = request.body?.utf8().orEmpty()
-        received.append(body)
         val path = request.url.encodedPath
         if (path == "/auth/v1/token") {
             val user = if (request.url.queryParameter("grant_type") == "refresh_token") {

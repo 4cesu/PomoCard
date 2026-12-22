@@ -34,7 +34,7 @@ fun AccountSection(vm: AccountViewModel) {
     SectionTitle("Account", Modifier.padding(top = 26.dp, bottom = 8.dp))
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         if (account == null) {
-            SoftText("Sign in to keep your decks and progress online, so they follow you to a new device.")
+            SoftText("Sign in to keep your decks, progress and AI keys online, so they follow you to a new device.")
             Problem(state)
             SecondButton(if (busy) "Signing in…" else "Continue with Google", { if (!busy) vm.signIn(activity) })
             return@Column
@@ -60,7 +60,7 @@ fun AccountSection(vm: AccountViewModel) {
     if (deleting) {
         ConfirmDialog(
             "Delete your account?",
-            "This deletes your account and everything saved online, and can't be undone. The decks on this device stay.",
+            "This deletes your account and everything saved online, and can't be undone. The decks and AI keys on this device stay.",
             "Delete account",
             {
                 deleting = false
@@ -87,10 +87,10 @@ private fun syncedText(time: Long?): String {
 private fun OtherDecksDialog(onChoose: (removeDecks: Boolean?) -> Unit) {
     AlertDialog(
         onDismissRequest = { onChoose(null) },
-        title = { Text("Whose decks are these?") },
+        title = { Text("Whose decks and keys are these?") },
         text = {
             Text(
-                "The decks on this device were used with a different account. You can add them to this account, or remove them from this device first.",
+                "The decks and AI keys on this device were used with a different account. You can add them to this account, or remove them from this device first.",
                 style = MaterialTheme.typography.bodyMedium,
             )
         },
@@ -109,16 +109,16 @@ private fun OtherDecksDialog(onChoose: (removeDecks: Boolean?) -> Unit) {
 @Composable
 private fun SignOutDialog(unsent: Int, onDismiss: () -> Unit, onSignOut: (removeDecks: Boolean) -> Unit) {
     val warning = if (unsent == 0) "" else "${plural(unsent, "change")} on this device ${if (unsent == 1) "isn't" else "aren't"} online yet. " +
-        "If you remove your decks, ${if (unsent == 1) "it is" else "they are"} lost.\n\n"
+        "If you remove the copy here, ${if (unsent == 1) "it is" else "they are"} lost.\n\n"
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Sign out?") },
         text = {
-            Text(warning + "Your decks stay in your account. Do you want to keep a copy on this device too?\n\nAI keys stay on this device either way.", style = MaterialTheme.typography.bodyMedium)
+            Text(warning + "Your decks and AI keys stay in your account. Do you want to keep a copy on this device too? Choose remove if someone else will use it.", style = MaterialTheme.typography.bodyMedium)
         },
         confirmButton = {
             Column {
-                TextButton({ onSignOut(false) }) { Text("Sign out, keep decks here") }
+                TextButton({ onSignOut(false) }) { Text("Sign out, keep a copy here") }
                 TextButton({ onSignOut(true) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                     Text("Sign out, remove them here")
                 }

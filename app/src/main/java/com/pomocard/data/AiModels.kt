@@ -1,7 +1,7 @@
 package com.pomocard.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.PrimaryKey
@@ -10,7 +10,7 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
-// Everything here stays on this device. API keys are never synced or exported.
+// Jobs stay on this device. API keys sync with the user's account, but are never in backup files.
 
 /** [favourites] are words in model names worth suggesting first: quick, cheap and good enough for cards. */
 enum class AiService(val label: String, val baseUrl: String, val favourites: List<String>) {
@@ -40,6 +40,10 @@ data class ApiKey(
     /** Limits hit in a row, used to rest longer each time. */
     val strikes: Int = 0,
     val note: String? = null,
+    /** Last change by the user. Resting and other statuses don't count, because they stay on this device. */
+    @ColumnInfo(defaultValue = "1") val updatedAt: Long = 1,
+    /** Kept without its secret, so other devices learn it was deleted. */
+    @ColumnInfo(defaultValue = "0") val deleted: Boolean = false,
 ) {
     /** Who receives the user's text when this key is used. */
     val receiver get() = if (service == AiService.Custom) baseUrl.substringAfter("://").substringBefore('/') else service.label
@@ -92,29 +96,45 @@ data class JobProgress(val done: Int, val total: Int)
 
 @Dao
 interface AiDao {
-    @Query("SELECT * FROM api_keys ORDER BY position")
+    @Query("SELECT * FROM api_keys WHERE deleted = 0 ORDER BY position, id")
     fun observeKeys(): Flow<List<ApiKey>>
 
-    @Query("SELECT * FROM api_keys ORDER BY position")
+    @Query("SELECT * FROM api_keys WHERE deleted = 0 ORDER BY position, id")
     suspend fun keys(): List<ApiKey>
 
-    @Upsert
-    suspend fun saveKey(key: ApiKey)
+    /** Saves the user's own change. */
+    @Transaction
+    suspend fun saveKey(key: ApiKey) =
+        putKey(key.copy(updatedAt = maxOf(System.currentTimeMillis(), (keyTime(key.id) ?: 0L) + 1)))
 
-    @Query("UPDATE api_keys SET position = :position WHERE id = :id")
-    suspend fun setKeyPosition(id: String, position: Int)
+    /** Saves a key exactly as it is, for syncing. */
+    @Upsert
+    suspend fun putKey(key: ApiKey)
+
+    @Query("SELECT updatedAt FROM api_keys WHERE id = :id")
+    suspend fun keyTime(id: String): Long?
+
+    /** Deleted ones too. */
+    @Query("SELECT * FROM api_keys")
+    suspend fun allKeys(): List<ApiKey>
+
+    @Query("DELETE FROM api_keys WHERE id = :id")
+    suspend fun forgetKey(id: String)
+
+    @Query("UPDATE api_keys SET position = :position, updatedAt = MAX(:now, updatedAt + 1) WHERE id = :id AND position != :position")
+    suspend fun setKeyPosition(id: String, position: Int, now: Long)
 
     @Transaction
-    suspend fun reorderKeys(ids: List<String>) = ids.forEachIndexed { position, id -> setKeyPosition(id, position) }
+    suspend fun reorderKeys(ids: List<String>) = ids.forEachIndexed { position, id -> setKeyPosition(id, position, System.currentTimeMillis()) }
 
-    @Delete
-    suspend fun deleteKey(key: ApiKey)
+    @Query("UPDATE api_keys SET deleted = 1, secret = '', updatedAt = MAX(:now, updatedAt + 1) WHERE id = :id")
+    suspend fun deleteKey(id: String, now: Long)
 
     @Query("UPDATE api_keys SET status = :status, restingUntil = :until, strikes = :strikes, note = :note WHERE id = :id")
     suspend fun setKeyStatus(id: String, status: KeyStatus, until: Long?, strikes: Int, note: String?)
 
-    @Query("UPDATE api_keys SET enabled = :enabled WHERE id = :id")
-    suspend fun setKeyEnabled(id: String, enabled: Boolean)
+    @Query("UPDATE api_keys SET enabled = :enabled, updatedAt = MAX(:now, updatedAt + 1) WHERE id = :id")
+    suspend fun setKeyEnabled(id: String, enabled: Boolean, now: Long)
 
     @Query("SELECT * FROM jobs ORDER BY createdAt DESC LIMIT 1")
     fun observeJob(): Flow<Job?>

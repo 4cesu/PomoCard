@@ -136,7 +136,10 @@ Techniques, in order of how much they matter:
   on the phone and merges it with the account; nothing is overwritten without asking.
 - **Synced:** decks, cards, review schedule and history, focus sessions, exam dates, theme and
   timer settings.
-- **Not synced:** API keys (typed once on each device, so a stolen account cannot expose them) and
+- **AI keys sync too** (changed 2026-12-23 at the user's request). They travel over HTTPS and are locked again on each
+  device, but are readable in the database by whoever owns the Supabase project or gets into the account.
+  Resting and error states stay on each device.
+- **Not synced:**
   the original PDF/DOCX files (only the cards made from them).
 - **Works offline:** everything saves on the phone first, then syncs when there is internet.
 - **Same thing changed on two devices:** the newest edit wins. Reviews are only ever added, never
@@ -203,7 +206,7 @@ Approved colours. The lychee takes the theme's main colour:
 
 - API keys are encrypted with Android Keystore, hidden on screen, never logged, and left out of
   Android's automatic backup and our export.
-- Keys are sent only to the service they belong to, always over HTTPS.
+- Keys are sent only to the service they belong to and, when signed in, to the user's own account. Always over HTTPS.
 - Before the first generation, say clearly: *the text of your file is sent to the AI service you
   chose*.
 - Without an account, everything else stays on the phone. With one, the items listed as synced in

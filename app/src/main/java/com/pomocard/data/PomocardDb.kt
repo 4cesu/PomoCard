@@ -172,8 +172,8 @@ class Converters {
         Deck::class, Card::class, Schedule::class, ReviewLog::class, FocusSession::class,
         ApiKey::class, Job::class, JobPart::class, MadeCard::class, Synced::class,
     ],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 @TypeConverters(Converters::class)
 abstract class PomocardDb : RoomDatabase() {

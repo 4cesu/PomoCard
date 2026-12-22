@@ -18,7 +18,7 @@ private val EMAIL = stringPreferencesKey("email")
 private val LAST_USER = stringPreferencesKey("lastUser")
 
 // Raise the number when the app learns to read something new, so items an older version skipped are fetched again.
-private val SEQ = longPreferencesKey("seq1")
+private val SEQ = longPreferencesKey("seq2")
 private val SYNCED_AT = longPreferencesKey("syncedAt")
 
 data class Account(val email: String, val syncedAt: Long?)

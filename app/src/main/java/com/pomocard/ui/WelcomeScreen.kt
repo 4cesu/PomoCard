@@ -38,7 +38,7 @@ fun WelcomeScreen(layout: Layout, account: AccountViewModel, onStart: () -> Unit
                         MainButton(if (status.busy) "Getting your decks…" else "Continue with Google", { account.signIn(activity, onStart) }, enabled = !status.busy)
                     }
                     SecondButton("Use without an account", onStart)
-                    SoftText("Signing in saves your decks and progress online, so they follow you to a new device.", small = true)
+                    SoftText("Signing in saves your decks, progress and AI keys online, so they follow you to a new device.", small = true)
                 }
             },
         )

@@ -27,6 +27,9 @@ interface SyncDao {
     @Query("SELECT f.* FROM focus_sessions f LEFT JOIN synced s ON s.kind = 'focus' AND s.id = f.id WHERE s.id IS NULL")
     suspend fun unsentFocus(): List<FocusSession>
 
+    @Query("SELECT k.* FROM api_keys k LEFT JOIN synced s ON s.kind = 'key' AND s.id = k.id WHERE s.id IS NULL OR s.updatedAt < k.updatedAt")
+    suspend fun unsentKeys(): List<ApiKey>
+
     @Query("SELECT updatedAt FROM synced WHERE kind = :kind AND id = :id")
     suspend fun sentVersion(kind: String, id: String): Long?
 
@@ -60,11 +63,15 @@ interface SyncDao {
     @Query("DELETE FROM made_cards")
     suspend fun clearMadeCards()
 
+    @Query("DELETE FROM api_keys")
+    suspend fun clearKeys()
+
     /** True when there is something here that belongs to whoever used the app before. */
-    @Query("SELECT EXISTS (SELECT 1 FROM decks) OR EXISTS (SELECT 1 FROM review_logs) OR EXISTS (SELECT 1 FROM focus_sessions)")
+    @Query("SELECT EXISTS (SELECT 1 FROM decks) OR EXISTS (SELECT 1 FROM review_logs) OR EXISTS (SELECT 1 FROM focus_sessions)" +
+        " OR EXISTS (SELECT 1 FROM api_keys WHERE deleted = 0)")
     suspend fun hasStudyData(): Boolean
 
-    /** Removes the user's decks, history and unfinished cards from this phone only. AI keys stay. */
+    /** Removes the user's decks, history, unfinished cards and AI keys from this phone only. */
     @Transaction
     suspend fun clearStudyData() {
         clearDecks()
@@ -75,6 +82,7 @@ interface SyncDao {
         clearJobs()
         clearJobParts()
         clearMadeCards()
+        clearKeys()
         forgetSent()
     }
 }

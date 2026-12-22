@@ -61,7 +61,7 @@ fun KeysScreen(keys: List<ApiKey>, onReorder: (List<ApiKey>) -> Unit, onOpen: (S
             },
         )
         KeyList(keys, onReorder, onOpen)
-        SoftText("Keys stay on this device. They're locked away and never synced.", Modifier.padding(top = 20.dp, bottom = 14.dp), small = true)
+        SoftText("Keys are locked away on this device. If you sign in, they're saved in your account too, so you don't have to add them again on a new device.", Modifier.padding(top = 20.dp, bottom = 14.dp), small = true)
         MainButton("Add a key", onAdd)
     }
 }

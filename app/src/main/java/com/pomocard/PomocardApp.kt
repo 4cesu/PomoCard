@@ -24,7 +24,7 @@ class PomocardApp : Application() {
     val box by lazy { KeystoreBox() }
     val ai by lazy { AiClient() }
     val backup by lazy { Backup(db, settings) }
-    val sync by lazy { Sync(db, settings, AccountStore(this, box), CloudApi(), { MakeCardsWorker.stop(this) }) }
+    val sync by lazy { Sync(db, settings, AccountStore(this, box), CloudApi(), box, { MakeCardsWorker.stop(this) }) }
     val timer by lazy { FocusTimer(settings, db.dao(), { TimerAlarm.set(this, it) }) }
     val jobs by lazy { CardJobs(db, KeyRing(db.aiDao(), box, ai), decks) }
 }
