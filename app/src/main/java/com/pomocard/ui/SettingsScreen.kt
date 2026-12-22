@@ -45,6 +45,7 @@ import com.pomocard.Notices
 import com.pomocard.data.ApiKey
 import com.pomocard.data.AppTheme
 import com.pomocard.study.TimerLengths
+import com.pomocard.update.Updater
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -56,6 +57,7 @@ private const val DEFAULT_REMINDER = 18 * 60
 fun SettingsScreen(
     vm: SettingsViewModel,
     account: AccountViewModel,
+    updater: Updater,
     current: AppTheme,
     keys: List<ApiKey>,
     onTheme: (AppTheme) -> Unit,
@@ -67,6 +69,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val lengths by vm.lengths.collectAsStateWithLifecycle()
     val reminder by vm.reminder.collectAsStateWithLifecycle()
+    val update by updater.status.collectAsStateWithLifecycle()
     var pickingTime by rememberSaveable { mutableStateOf(false) }
     val askToNotify = rememberNoticePermission()
     FormPage {
@@ -83,6 +86,7 @@ fun SettingsScreen(
         SettingRow("Timer", "${lengths.focus} min focus, ${lengths.rest} min break", onTimer)
         SettingRow("Daily reminder", reminderSummary(reminder, Notices.allowed(context)), { pickingTime = true })
         SettingRow("Backup file", "Save or restore your decks", onBackup)
+        SettingRow("App updates", updateSummary(update, updater.installed), updater::checkNow)
     }
     if (pickingTime) {
         ReminderDialog(reminder, { pickingTime = false }) { minute ->

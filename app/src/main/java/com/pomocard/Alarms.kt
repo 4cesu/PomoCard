@@ -53,6 +53,7 @@ class TimerReceiver : BroadcastReceiver() {
 class RestartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as PomocardApp
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Notices.updated(context, app.updater.installed)
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {

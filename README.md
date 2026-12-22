@@ -5,6 +5,9 @@ Pomodoro rounds, and each card comes back just before you would forget it.
 
 - Works with Gemini, OpenRouter, NVIDIA NIM, OpenAI, Claude and services that copy OpenAI's format
 - Uses your own API keys, kept encrypted on the phone, and switches to the next one when a key runs out
+- Optional Google sign-in that syncs decks, progress and AI keys between devices. Synced keys are private from other
+  users, but whoever runs the app's database can read them
+- Tells you about new versions and installs them when you agree
 - Question and answer, fill in the blank, and multiple choice cards
 - Exam dates, cram mode, stats, a daily reminder and a backup file
 - White, Dark, Blue and Pink themes, on phones and tablets

@@ -162,6 +162,16 @@ AI calls go from the phone straight to the AI service.
 - The free plan has no automatic backups and allows 2 active projects.
 - Ask the user before creating the Supabase project or GitHub repo, or before anything costs money.
 
+### 3.9 App updates
+- The app looks for a new version when it opens and about every 12 hours in the background.
+- A new version shows a notification once, and a window with what changed: **Update now** or **Later**.
+  Never while studying. Settings → App updates checks by hand.
+- The file is downloaded, checked against its fingerprint, and installed by Android, which only accepts
+  the same app signed with the same key. Newer Android versions may skip the confirmation.
+- Versions come from the releases of the public repo `4cesu/PomoCard` (public since 2026-12-23).
+  **A release only reaches users when it is not marked as a pre-release.** It needs a higher
+  `versionCode`, a tag like `v0.1.5`, the APK, and plain notes, because users read them inside the app.
+
 ## 4. Screens
 
 0. **Welcome** (first launch): Continue with Google, or Use without an account

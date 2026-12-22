@@ -147,6 +147,7 @@ private fun AppFrame(app: PomocardApp, vm: LibraryViewModel, create: CreateViewM
             }
         }
     }
+    UpdateDialog(app.updater, allowed = showTabs || route == "settings")
     if (namingDeck) {
         DeckNameDialog("New deck", "Make deck", "", { namingDeck = false }) { name ->
             namingDeck = false
@@ -238,6 +239,7 @@ private fun Screens(
             SettingsScreen(
                 settings,
                 account,
+                app.updater,
                 theme,
                 keys.orEmpty(),
                 vm::setTheme,

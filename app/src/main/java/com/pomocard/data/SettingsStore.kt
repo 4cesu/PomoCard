@@ -28,6 +28,8 @@ private val FOCUS_MINUTES = intPreferencesKey("focusMinutes")
 private val REST_MINUTES = intPreferencesKey("restMinutes")
 private val LONG_REST_MINUTES = intPreferencesKey("longRestMinutes")
 private val REMINDER = intPreferencesKey("reminderMinute")
+private val NOTICED_VERSION = stringPreferencesKey("noticedVersion")
+private val LATER_VERSION = stringPreferencesKey("laterVersion")
 private val CHANGED_AT = longPreferencesKey("changedAt")
 
 class SettingsStore(private val store: DataStore<Preferences>, private val now: () -> Long = System::currentTimeMillis) {
@@ -51,6 +53,16 @@ class SettingsStore(private val store: DataStore<Preferences>, private val now: 
 
     /** Minutes after midnight for the daily reminder, or null when it is off. */
     val reminder: Flow<Int?> = saved.map { it[REMINDER] }
+
+    /** The newest app version the user was already told about. */
+    val noticedVersion: Flow<String?> = saved.map { it[NOTICED_VERSION] }
+
+    /** The app version the user answered "Later" to. */
+    val laterVersion: Flow<String?> = saved.map { it[LATER_VERSION] }
+
+    suspend fun setNoticedVersion(version: String) = change { it[NOTICED_VERSION] = version }
+
+    suspend fun setLaterVersion(version: String) = change { it[LATER_VERSION] = version }
 
     suspend fun setTheme(theme: AppTheme) = change {
         it[THEME] = theme.name

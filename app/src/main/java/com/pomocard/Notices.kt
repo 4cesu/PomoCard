@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.pomocard.study.Phase
 import com.pomocard.ui.plural
+import com.pomocard.update.AppRelease
 
 /** Every notification the app can show. Without permission they are simply skipped. */
 object Notices {
@@ -22,6 +23,8 @@ object Notices {
     private const val TIMER_ID = 2
     private const val REMINDER = "reminder"
     private const val REMINDER_ID = 3
+    private const val UPDATE = "update"
+    private const val UPDATE_ID = 4
 
     fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -41,10 +44,19 @@ object Notices {
     fun cardsReady(context: Context, name: String) =
         show(context, CARDS, "New cards", CARDS_ID, "Your cards are ready to check", name)
 
-    private fun show(context: Context, channel: String, channelName: String, id: Int, title: String, text: String) {
+    fun updateReady(context: Context, release: AppRelease) =
+        show(context, UPDATE, "App updates", UPDATE_ID, "Pomocard ${release.version} is here", release.notes.ifEmpty { "Tap to update." }, popUp = false)
+
+    fun updated(context: Context, version: String) =
+        show(context, UPDATE, "App updates", UPDATE_ID, "Pomocard is updated", "You now have version $version. Tap to open it.", popUp = false)
+
+    /** Once the app is open, it shows updates itself. */
+    fun clearUpdate(context: Context) = NotificationManagerCompat.from(context).cancel(UPDATE_ID)
+
+    private fun show(context: Context, channel: String, channelName: String, id: Int, title: String, text: String, popUp: Boolean = true) {
         if (!allowed(context)) return
         val manager = NotificationManagerCompat.from(context)
-        manager.createNotificationChannel(NotificationChannel(channel, channelName, NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(channel, channelName, if (popUp) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -52,6 +64,7 @@ object Notices {
             .setSmallIcon(R.drawable.ic_notice)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
