@@ -1,6 +1,7 @@
 package com.pomocard
 
 import android.content.Context
+import android.os.Looper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.pomocard.ai.AiClient
@@ -20,6 +21,8 @@ import com.pomocard.data.Difficulty
 import com.pomocard.data.JobStatus
 import com.pomocard.data.KeyStatus
 import com.pomocard.data.PomocardDb
+import com.pomocard.ui.KeyEditorViewModel
+import com.pomocard.ui.KeyForm
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -31,6 +34,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -43,6 +47,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Runs every row of the key switching table in plan.md against a fake AI server. */
@@ -255,6 +260,68 @@ class AiTest {
         assertThrows(RequestRefused::class.java) { ask() }
         assertEquals(1, server.requestCount)
         assertFalse("secret" in AiTarget(AiService.OpenAi, "x", "secret-0").toString())
+    }
+
+    @Test
+    fun `models that can't write cards are left out`() = runBlocking {
+        val good = listOf("gpt-6-luna", "openai/gpt-6-sol-pro", "nvidia/nemotron-3-nano-omni-30b", "gemini-3.5-flash-lite", "claude-haiku-5-5")
+        val bad = listOf("gemini-3.8-flash:batch", "gemini-4-live", "gemini-omni-1.2-flash", "gemini-decision-2", "gpt-6-sol-pro", "gpt-5.1-codex-mini", "gpt-3.5-turbo-instruct", "nvidia/nvclip")
+        reply(200, JSONObject().put("data", JSONArray((good + bad).map { JSONObject().put("id", it) })).toString())
+        assertEquals(good, AiClient().models(AiTarget(AiService.OpenAi, server.url("/").toString(), "s")))
+    }
+
+    @Test
+    fun `a model the key can't use is taken off the list, and the next one is recommended`() {
+        val toServer = OkHttpClient.Builder().addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().url(server.url(chain.request().url.encodedPath)).build())
+        }.build()
+        val vm = KeyEditorViewModel(dao, Backwards, AiClient(toServer), null)
+        fun waitFor(check: (KeyForm) -> Boolean): KeyForm {
+            repeat(500) {
+                shadowOf(Looper.getMainLooper()).idle()
+                if (vm.form.value.busy == null && check(vm.form.value)) return vm.form.value
+                Thread.sleep(10)
+            }
+            throw AssertionError("The form stayed at ${vm.form.value.problem}")
+        }
+        val list = """{"data":[{"id":"models/gemini-3.5-flash-lite"},{"id":"models/gemini-helium"}]}"""
+        vm.edit { it.copy(secret = "secret") }
+        reply(200, list)
+        vm.findModels()
+        assertEquals("gemini-3.5-flash-lite", waitFor { it.models != null }.recommended)
+
+        vm.edit { it.copy(model = "gemini-3.5-flash-lite", models = null) }
+        reply(404, error("This model is no longer available to new users."))
+        reply(200, list)
+        var saved = false
+        vm.testAndSave { saved = true }
+        val form = waitFor { it.models != null }
+        assertEquals("", form.model)
+        assertEquals(listOf("gemini-helium"), form.models)
+        assertEquals("gemini-helium", form.recommended)
+        assertTrue("no longer available" in form.problem!!)
+
+        vm.edit { it.copy(model = "gemini-helium", models = null) }
+        answer("OK")
+        vm.testAndSave { saved = true }
+        waitFor { saved }
+        assertEquals("gemini-helium", key(0).model)
+    }
+
+    @Test
+    fun `the newest light model is recommended and listed first`() {
+        fun best(service: AiService, vararg models: String) = service.recommended(models.toList())
+        assertEquals("gemini-3.5-flash-lite", best(AiService.Gemini, "gemini-4-carbon", "gemini-helium", "gemini-3.8-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-4-flash-lite-preview", "gemini-flash-lite-latest"))
+        assertEquals("gemini-helium", best(AiService.Gemini, "gemini-4-carbon", "gemini-helium", "gemini-3.8-flash"))
+        assertEquals("gpt-6-luna", best(AiService.OpenAi, "gpt-6.3-astra", "gpt-6-luna", "gpt-6-luna-2026-09-22", "gpt-6-luna-pro", "gpt-5.4-mini"))
+        assertEquals("gpt-5.10-mini", best(AiService.OpenAi, "gpt-5.10-mini", "gpt-5.9-mini", "gpt-5-mini"))
+        assertEquals("claude-haiku-5-5", best(AiService.Claude, "claude-opus-5-6", "claude-haiku-4-5-20251001", "claude-haiku-5-5", "claude-sonnet-5-6"))
+        assertEquals("nvidia/nemotron-3.5-super-vl:free", best(AiService.OpenRouter, "z-ai/glm-5.3:free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free", "openai/gpt-6-luna"))
+        assertEquals("nvidia/nemotron-3.5-lightning-30b-a3b", best(AiService.Nvidia, "nvidia/nemotron-3.5-decision-8b", "nvidia/nemotron-3.5-lightning-30b-a3b", "z-ai/glm-5.3-flash"))
+        assertNull("gemini is not a mini", best(AiService.Custom, "gemini-4-carbon", "minimax-m3"))
+
+        val form = KeyForm(AiService.OpenAi, models = listOf("gpt-6.3-astra", "gpt-6-luna", "gpt-5.4-mini"))
+        assertEquals(listOf("gpt-6-luna", "gpt-5.4-mini", "gpt-6.3-astra"), form.matches(8))
     }
 
     @Test

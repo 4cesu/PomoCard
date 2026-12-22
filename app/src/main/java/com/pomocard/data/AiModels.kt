@@ -12,14 +12,38 @@ import kotlinx.coroutines.flow.Flow
 
 // Jobs stay on this device. API keys sync with the user's account, but are never in backup files.
 
-/** [favourites] are words in model names worth suggesting first: quick, cheap and good enough for cards. */
-enum class AiService(val label: String, val baseUrl: String, val favourites: List<String>) {
-    Gemini("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", listOf("flash")),
-    OpenRouter("OpenRouter", "https://openrouter.ai/api/v1/", listOf(":free")),
-    Nvidia("NVIDIA NIM", "https://integrate.api.nvidia.com/v1/", listOf("nemotron", "llama")),
-    OpenAi("OpenAI", "https://api.openai.com/v1/", listOf("mini")),
-    Claude("Anthropic Claude", "https://api.anthropic.com/v1/", listOf("haiku", "sonnet")),
-    Custom("Other service", "", emptyList()),
+/** [light] describes the names of quick, cheap models that are good enough for cards, best choice first. */
+enum class AiService(val label: String, val baseUrl: String, private vararg val light: String) {
+    Gemini("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "flash-lite", "helium", "flash"),
+    OpenRouter("OpenRouter", "https://openrouter.ai/api/v1/", "nemotron.*super.*:free", "gemma.*:free", ":free"),
+    Nvidia("NVIDIA NIM", "https://integrate.api.nvidia.com/v1/", "nemotron.*lightning", "nemotron.*super", "-flash", "nemotron"),
+    OpenAi("OpenAI", "https://api.openai.com/v1/", "-luna", "-mini", "-nano"),
+    Claude("Anthropic Claude", "https://api.anthropic.com/v1/", "haiku", "sonnet"),
+    Custom("Other service", "", "flash-lite", "-luna", "haiku", "-flash", "-mini", "-lite");
+
+    /** The newest model of the lightest kind this service offers, or null when none is known to be light. */
+    fun recommended(models: List<String>): String? {
+        val steady = models.filterNot { UNSTEADY.containsMatchIn(it.lowercase()) }
+        return light.firstNotNullOfOrNull { name ->
+            steady.filter { Regex(name).containsMatchIn(it.lowercase()) }
+                .maxWithOrNull(compareBy<String> { version(it) }.thenByDescending { it.length }.thenBy { it })
+        }
+    }
+
+    fun isLight(model: String) = light.any { Regex(it).containsMatchIn(model.lowercase()) }
+
+    private companion object {
+        /** Test versions, names that can change what they point to, and special editions. */
+        val UNSTEADY = Regex("preview|-exp|latest|:batch|-pro|omni")
+        val DATE = Regex("-\\d{4}-?\\d{2}-?\\d{2}")
+        val NUMBER = Regex("\\d+")
+
+        /** "gpt-5.4-mini-2026-03-17" is 5.4, so 5.10 counts as newer than 5.9. */
+        fun version(model: String): Int {
+            val numbers = NUMBER.findAll(model.replace(DATE, "")).mapNotNull { it.value.toIntOrNull() }.map { it.coerceAtMost(999) }.toList()
+            return (numbers.getOrNull(0) ?: 0) * 1000 + (numbers.getOrNull(1) ?: 0)
+        }
+    }
 }
 
 enum class KeyStatus { Ready, Resting, OutOfCredit, Invalid, PickModel }

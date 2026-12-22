@@ -70,6 +70,10 @@ devices in sync. No ads, no tracking.
 - Each key shows a status: **Ready**, **Resting until 3:40 PM**, **Out of credit**, **Not valid**.
 - After a key is added, the app fetches that service's model list so the user picks from real
   models. Model names are not hard-coded because they change often.
+- The newest light model on that list is shown first as **Recommended**, so the user doesn't have to
+  know the models. The app looks for each service's light kind (such as Flash-Lite, Luna or Haiku).
+- Models that can't write cards (image, voice, search, batch and so on) are hidden. If the key may not
+  use the picked model, the test says so and the list comes back without it.
 
 | Service | How the app talks to it | Address |
 |---|---|---|

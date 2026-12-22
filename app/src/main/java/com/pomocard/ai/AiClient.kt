@@ -38,7 +38,7 @@ class AiClient(private val http: OkHttpClient = defaultHttp, private val now: ()
         val path = if (target.service == AiService.Claude) "models?limit=1000" else "models"
         val data = send(target, path, null).optJSONArray("data") ?: throw unreadable()
         return List(data.length()) { data.optJSONObject(it)?.optString("id").orEmpty().removePrefix("models/") }
-            .filter { id -> id.isNotEmpty() && NOT_FOR_TEXT.none { it in id.lowercase() } }
+            .filter { it.isNotEmpty() && canWriteCards(it.lowercase()) }
             .distinct()
     }
 
@@ -79,6 +79,8 @@ class AiClient(private val http: OkHttpClient = defaultHttp, private val now: ()
             }
         }
     }
+
+    private fun canWriteCards(id: String) = NOT_FOR_TEXT.none { it in id } && !OTHER_OPENAI_ENDPOINT.containsMatchIn(id)
 
     private fun joinText(blocks: JSONArray) = (0 until blocks.length()).mapNotNull(blocks::optJSONObject)
         .filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
@@ -130,7 +132,13 @@ class AiClient(private val http: OkHttpClient = defaultHttp, private val now: ()
         private val NOT_FOR_TEXT = listOf(
             "embed", "tts", "whisper", "dall-e", "image", "imagen", "veo", "audio", "moderation", "rerank",
             "transcribe", "realtime", "sora", "guard", "speech", "lyria", "reward",
+            ":batch", "-live", "gemini-omni", "nano-banana", "genie", "decision", "decider", "robotics", "computer-use",
+            "deep-research", "antigravity", "nemoretriever", "nvclip", "detector", "translate", "gliner", "cosmos-reason",
+            "ising-", "starcoder", "toolcall",
         )
+
+        /** OpenAI answers these somewhere else than in chat. Other services pass their own versions on, so only bare names count. */
+        private val OTHER_OPENAI_ENDPOINT = Regex("^(gpt|o\\d).*(-pro|codex|instruct)|^(davinci|babbage)")
 
         // Redirects are off so a key can never be passed on to another address.
         private val defaultHttp = OkHttpClient.Builder()

@@ -33,17 +33,22 @@ data class KeyForm(
     val models: List<String>? = null,
     val busy: String? = null,
     val problem: String? = null,
+    /** Models that failed the test, so they aren't offered again. */
+    val unusable: Set<String> = emptySet(),
     /** True after a failed test, when the user may keep the key anyway. */
     val canSaveAnyway: Boolean = false,
 ) {
     // Never print the key, not even by accident in a log.
     override fun toString() = "KeyForm($service)"
 
-    /** Suggested models first, then newer names before older ones, narrowed down by what is typed. */
+    val recommended: String? get() = service.recommended(models.orEmpty())
+
+    /** The recommended model first, then other light ones, then newer names before older ones, narrowed down by what is typed. */
     fun matches(limit: Int): List<String> {
         val typed = model.trim().takeIf { it !in models.orEmpty() }.orEmpty()
+        val best = recommended
         return models.orEmpty().filter { typed.lowercase() in it.lowercase() }
-            .sortedWith(compareByDescending<String> { id -> service.favourites.any { it in id.lowercase() } }.thenByDescending { it })
+            .sortedWith(compareByDescending<String> { it == best }.thenByDescending { service.isLight(it) }.thenByDescending { it })
             .take(limit)
     }
 }
@@ -73,16 +78,16 @@ class KeyEditorViewModel(
 
     fun edit(change: (KeyForm) -> KeyForm) = _form.update { change(it).copy(problem = null, canSaveAnyway = false) }
 
-    fun pickService(service: AiService) = edit { it.copy(service = service, model = "", models = null) }
+    fun pickService(service: AiService) = edit { it.copy(service = service, model = "", models = null, unusable = emptySet()) }
 
     fun findModels() = work("Getting the list of models") { form ->
         try {
-            val models = client.models(target(form))
+            val models = client.models(target(form)) - form.unusable
             _form.update { it.copy(models = models, problem = if (models.isEmpty()) NO_LIST else null) }
         } catch (error: AiError) {
             // Some services have no model list. The user can still type the name.
             val typeIt = error.trouble == Trouble.NoModel || error.trouble == Trouble.BadRequest
-            _form.update { it.copy(models = if (typeIt) emptyList() else null, problem = if (typeIt) NO_LIST else error.reason) }
+            _form.update { it.copy(models = if (typeIt) emptyList() else null, problem = if (typeIt) NO_LIST else explain(form.service, error)) }
         }
     }
 
@@ -93,8 +98,32 @@ class KeyEditorViewModel(
             onSaved()
         } catch (error: AiError) {
             lastError = error
-            _form.update { it.copy(problem = error.reason, canSaveAnyway = true) }
+            if (error.trouble in MODEL_TROUBLES && offerOthers(form, error)) return@work
+            _form.update { it.copy(problem = explain(form.service, error), canSaveAnyway = true) }
         }
+    }
+
+    /** Says whether the key, the credit or the service is the problem, because services' own words are often unclear. */
+    private fun explain(service: AiService, error: AiError) = when (error.trouble) {
+        Trouble.BadKey -> "${service.label} didn't accept this key. Copy the whole key again, and check that it's from this service."
+        Trouble.NoCredit -> "This key has no credit left for this model." + if (service == AiService.OpenRouter) " Models ending in :free need no credit." else ""
+        Trouble.Limit -> "The key works, but it has reached its limit for now. You can save it, and Pomocard uses it later."
+        else -> error.reason
+    }
+
+    /** The service lists models that not every key may use. Goes back to the list without this one; false when there is no list. */
+    private suspend fun offerOthers(form: KeyForm, error: AiError): Boolean {
+        val unusable = form.unusable + form.model.trim()
+        val others = try {
+            client.models(target(form)) - unusable
+        } catch (_: AiError) {
+            emptyList()
+        }
+        if (others.isEmpty()) return false
+        _form.update {
+            it.copy(model = "", models = others, unusable = unusable, problem = "${form.model.trim()} doesn't work with this key. Pick another model. The service said: ${error.reason}")
+        }
+        return true
     }
 
     fun saveAnyway(onSaved: () -> Unit) = work("Saving") { form ->
@@ -179,6 +208,7 @@ class KeyEditorViewModel(
     }
 
     companion object {
+        private val MODEL_TROUBLES = setOf(Trouble.NoModel, Trouble.BadRequest, Trouble.Refused)
         private const val NO_LIST = "This service doesn't share a list of models. Type the model name yourself."
 
         /** The base address with https and no trailing parts, or null when it is not usable. */

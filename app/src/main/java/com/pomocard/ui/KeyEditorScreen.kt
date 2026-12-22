@@ -60,7 +60,7 @@ fun KeyEditorScreen(vm: KeyEditorViewModel, isNew: Boolean, onClose: () -> Unit)
         )
         PlainField(form.label, { new -> vm.edit { it.copy(label = new) } }, "Name (optional)", "Helps when you have several keys")
         if (form.models != null || form.model.isNotEmpty()) {
-            PlainField(form.model, { new -> vm.edit { it.copy(model = new) } }, "Model", if (form.models.isNullOrEmpty()) null else "Pick one below, or type to search")
+            PlainField(form.model, { new -> vm.edit { it.copy(model = new) } }, "Model", if (form.models.isNullOrEmpty()) null else if (form.recommended != null) "Not sure? Pick the recommended one." else "Pick one below, or type to search")
         }
         if (form.models != null) ModelList(form) { id -> vm.edit { it.copy(model = id, models = null) } }
 
@@ -92,6 +92,7 @@ private fun EnabledRow(enabled: Boolean, onChange: (Boolean) -> Unit) = Row(
 @Composable
 private fun ModelList(form: KeyForm, onPick: (String) -> Unit) {
     val shown = form.matches(MODELS_SHOWN)
+    val recommended = form.recommended
     Column(Modifier.selectableGroup()) {
         shown.forEach { id ->
             Row(
@@ -101,7 +102,7 @@ private fun ModelList(form: KeyForm, onPick: (String) -> Unit) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(id, style = MaterialTheme.typography.bodyLarge)
-                    if (form.service.favourites.any { it in id.lowercase() }) SoftText("Good for making cards", small = true)
+                    if (id == recommended) Text("Recommended. Quick, and plenty for flashcards.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
                 if (id == form.model) Icon(Icons.Check, null, tint = MaterialTheme.colorScheme.primary)
             }
