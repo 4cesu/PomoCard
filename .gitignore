@@ -1,0 +1,24 @@
+# Build output
+build/
+app/build/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+
+# IDE / tool state
+.idea/
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+local.properties
+
+
+
+# Secrets
+.env
+.env.*
+*.jks
+*.keystore
+
+
+

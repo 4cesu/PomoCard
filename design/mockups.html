@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pomocard sample screens</title>
+<style>
+@font-face{font-family:Gabarito;src:url(fonts/Gabarito.ttf);font-weight:400 900}
+@font-face{font-family:Atkinson;src:url(fonts/AtkinsonNext.ttf);font-weight:200 800}
+[data-theme=white]{--bg:#fff;--card:#f5f5f7;--text:#1d1b20;--soft:#5e5963;--main:#c22a45;--on:#fff;--pale:#fbe3e7;--line:#dcdae0;--leaf:#23744a}
+[data-theme=dark]{--bg:#121316;--card:#1d1f24;--text:#ecedef;--soft:#a9acb5;--main:#ff8a9b;--on:#3b0711;--pale:#43262d;--line:#383b43;--leaf:#6fce9b}
+[data-theme=blue]{--bg:#eaf2ff;--card:#fff;--text:#0f2344;--soft:#43587c;--main:#1f57c8;--on:#fff;--pale:#cfe0ff;--line:#c0d2ef;--leaf:#1f6d47}
+[data-theme=pink]{--bg:#ffeff3;--card:#fff;--text:#3d1422;--soft:#76485a;--main:#b8275a;--on:#fff;--pale:#ffd5e0;--line:#f1c3d0;--leaf:#236c47}
+*{box-sizing:border-box}
+body{margin:0;background:#d5d8de;color:#1d1b20;font:16px/1.45 Atkinson,sans-serif}
+.top{position:sticky;top:0;z-index:5;background:#d5d8de;padding:16px 28px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+.top h1{font:700 22px Gabarito;margin:0}
+.pick{display:flex;gap:8px}
+.pick button{min-height:48px;padding:0 18px;border-radius:24px;border:2px solid transparent;background:#fff;font:600 16px Atkinson;cursor:pointer}
+.pick button[aria-pressed=true]{border-color:#1d1b20}
+.wall{display:flex;flex-wrap:wrap;gap:36px 32px;padding:12px 28px 48px}
+figure{margin:0}figcaption{font-weight:600;margin:0 0 10px 6px}
+.phone{width:390px;height:800px;border-radius:40px;overflow:hidden;background:var(--bg);color:var(--text);display:flex;flex-direction:column;position:relative}
+.body{flex:1;overflow:auto;scrollbar-width:none;padding:28px 22px 20px;display:flex;flex-direction:column}
+.phone h2{font:700 30px/1.15 Gabarito;margin:0;text-wrap:balance}
+.phone h3{font:600 20px/1.2 Gabarito;margin:0}
+.phone p{margin:0}.soft{color:var(--soft)}.sm{font-size:15px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px}
+.phone button{font:600 17px Atkinson;color:inherit;cursor:pointer;border:0;background:none;min-height:48px}
+.phone button:focus-visible,.pick button:focus-visible{outline:3px solid var(--main,#1f57c8);outline-offset:2px}
+.phone .cta{background:var(--main);color:var(--on);min-height:56px;border-radius:28px;width:100%;font-size:18px}
+.phone .alt{border:2px solid var(--line);min-height:56px;border-radius:28px;width:100%}
+.phone .link{color:var(--main)}
+.phone .icon{width:48px;display:grid;place-items:center;margin:0 -12px}
+svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nav{display:grid;grid-template-columns:repeat(4,1fr);padding:8px 8px 14px;border-top:1px solid var(--line)}
+.phone .nav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:14px;color:var(--soft);padding:6px 0}
+.phone .nav .on{color:var(--main);font-weight:700}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;border-bottom:1px solid var(--line);padding:10px 0}
+.row:last-child{border:0}.row>div{flex:1;min-width:0}.row b{font-weight:650;display:block}
+.n{font:700 20px Gabarito;color:var(--main)}
+.peel{display:block;margin:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.phone .chips button{border:2px solid var(--line);border-radius:24px;padding:0 16px;font-size:16px}
+.phone .chips [aria-pressed=true]{background:var(--pale);border-color:var(--main)}
+.grow{flex:1}.stack{display:grid;gap:12px}
+.flash{position:relative;flex:1;margin:22px 6px 26px;min-height:300px}
+.flash:before{content:"";position:absolute;inset:0;background:var(--pale);border-radius:26px;transform:rotate(-3deg)}
+.phone .flash button{position:absolute;inset:0;width:100%;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:26px;text-align:left;display:flex;flex-direction:column;font-weight:400}
+.q{font:600 25px/1.35 Atkinson}.a{font-size:20px;line-height:1.5;margin-top:18px!important;padding-top:18px;border-top:1px solid var(--line)}
+.rate{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.phone .rate button{background:var(--card);border:1px solid var(--line);border-radius:16px;min-height:64px;padding:6px 0;font-size:16px;line-height:1.25}
+.rate small{display:block;font-weight:400;font-size:14px;color:var(--soft)}
+.phone .rate .good{background:var(--main);color:var(--on);border-color:var(--main)}.good small{color:inherit}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
+.flag{background:var(--pale);border-radius:12px;padding:10px 12px;font-size:15px}
+.acts{display:flex;gap:4px;margin:6px -10px -10px}.phone .acts button{padding:0 10px}
+.ok{color:var(--leaf);font-weight:650}.warn{color:var(--main);font-weight:650}
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.phone .swatches button{font-size:15px;display:grid;justify-items:center;gap:6px}
+.swatches i{width:52px;height:52px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center}
+.swatches [aria-pressed=true] i{outline:3px solid var(--main);outline-offset:3px}
+.phone #mc button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:56px;padding:8px 18px;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:16px}
+.phone #mc .right{border-color:var(--leaf)}.phone #mc .wrong{border-color:var(--main);background:var(--pale)}
+#mc small{font-size:15px;white-space:nowrap}#mc .right small{color:var(--leaf)}.phone [hidden]{display:none}
+@media(max-width:480px){.wall{padding:12px 0;justify-content:center}.phone{width:100vw;border-radius:0}.top{padding:12px}.pick button{padding:0 13px}}
+</style></head><body data-theme="white">
+<div class="top"><h1>Pomocard sample screens</h1><div class="pick" id="pick"></div></div>
+<main class="wall">
+
+<figure><figcaption>Welcome</figcaption><div class="phone"><div class="body">
+<div class="grow" style="display:grid;place-items:center"><svg class="peel" data-left="1" data-face="card" width="250" viewBox="0 0 240 240"></svg></div>
+<h2>Turn your notes into cards you'll remember</h2>
+<p class="soft" style="margin:12px 0 24px">Add a PDF, Word file or text. Study in short sessions, and see each card again just before you forget it.</p>
+<div class="stack"><button class="cta">Continue with Google</button><button class="alt">Use without an account</button></div>
+<p class="soft sm" style="margin-top:16px">Signing in saves your decks and progress online, so they follow you to a new device.</p>
+</div></div></figure>
+
+<figure><figcaption>Home</figcaption><div class="phone"><div class="body">
+<div class="bar"><h2>34 cards to review</h2><button class="icon" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></div>
+<p class="soft">About 12 minutes. You've studied 6 days in a row.</p>
+<div style="margin:22px 0 18px"><svg class="peel" data-left="1" data-time="25:00" data-sub="focus" width="236" viewBox="0 0 240 240"></svg></div>
+<button class="cta">Start focus session</button>
+<h3 style="margin:26px 0 4px">Your decks</h3>
+<div class="row"><div><b>Cell biology</b><span class="soft sm">Exam in 9 days</span></div><span class="n" aria-label="18 due">18</span></div>
+<div class="row"><div><b>World history: 1900 to 1945</b><span class="soft sm">86 cards</span></div><span class="n" aria-label="16 due">16</span></div>
+<div class="row"><div><b>Spanish verbs</b><span class="soft sm">Nothing due until tomorrow</span></div></div>
+</div><div class="nav" data-on="0"></div></div></figure>
+
+<figure><figcaption>Create cards</figcaption><div class="phone"><div class="body">
+<h2>Make new cards</h2>
+<div class="sheet" style="margin:20px 0 6px;display:flex;gap:14px;align-items:center"><svg class="i" style="width:34px;height:34px;color:var(--main)" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5"/></svg><div style="min-width:0"><b>Chapter 4 Photosynthesis.pdf</b><p class="soft sm">18 pages of text found</p></div></div>
+<div><button class="link">Choose another file</button> <button class="link" style="margin-left:18px">Paste text</button></div>
+<h3 style="margin:18px 0 10px">How many cards?</h3><div class="chips one"><button>10</button><button aria-pressed="true">25</button><button>50</button><button>AI decides</button></div>
+<h3 style="margin:22px 0 10px">Card types</h3><div class="chips many"><button aria-pressed="true">Question and answer</button><button aria-pressed="true">Fill in the blank</button><button>Multiple choice</button></div>
+<h3 style="margin:22px 0 10px">Difficulty</h3><div class="chips one"><button>Easy</button><button aria-pressed="true">Medium</button><button>Hard</button></div>
+<div class="grow" style="min-height:18px"></div>
+<p class="soft sm" style="margin-bottom:12px">Uses about 5 AI requests. The text of this file is sent to Gemini.</p>
+<button class="cta">Make 25 cards</button>
+</div><div class="nav" data-on="2"></div></div></figure>
+
+<figure><figcaption>Check the AI's cards</figcaption><div class="phone"><div class="body">
+<h2>Check your cards</h2><p class="soft" style="margin:6px 0 18px">25 made. 1 needs a closer look.</p>
+<div class="stack">
+<div class="sheet"><p class="flag" style="margin-bottom:12px"><b>Check this one.</b> We couldn't find this answer in your file.</p><b>How many ATP does the Calvin cycle use per glucose?</b><p style="margin-top:6px">18 ATP</p><div class="acts"><button class="link">Edit</button><button class="link">Delete</button><button class="link">Keep</button></div></div>
+<div class="sheet"><b>Where do the light-dependent reactions happen?</b><p style="margin-top:6px">In the thylakoid membranes of the chloroplast</p><p class="soft sm" style="margin-top:8px">From your file: "The light-dependent reactions take place in the thylakoid membranes."</p><div class="acts"><button class="link">Edit</button><button class="link">Delete</button></div></div>
+<div class="sheet"><b>The green pigment that absorbs light is ______.</b><p style="margin-top:6px">chlorophyll</p><div class="acts"><button class="link">Edit</button><button class="link">Delete</button></div></div>
+</div></div><div style="padding:14px 22px 24px;border-top:1px solid var(--line)"><button class="cta">Save 25 cards</button></div></div></figure>
+
+<figure><figcaption>Study (tap the card to flip it)</figcaption><div class="phone"><div class="body" style="padding-top:18px">
+<div class="bar"><button class="icon" aria-label="End session"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="soft">12 of 34</span><button class="icon" aria-label="Pause timer"><svg class="i" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button></div>
+<svg class="peel" id="live" data-left=".62" data-time="15:30" width="136" viewBox="0 0 240 240" style="margin:0 auto"></svg>
+<div class="flash"><button id="card" aria-expanded="false"><span class="soft sm" style="margin-bottom:14px">Cell biology</span><span class="q">Why do plant cells have a large central vacuole?</span><span class="a" hidden>It stores water and pushes against the cell wall. That pressure keeps the plant upright.</span><span class="grow"></span><span class="soft sm" id="hint">Think of the answer, then tap to check</span></button></div>
+<div id="show"><button class="cta">Show answer</button></div>
+<div id="rate" hidden><div class="rate"><button>Again<small>10 min</small></button><button>Hard<small>2 days</small></button><button class="good">Good<small>5 days</small></button><button>Easy<small>11 days</small></button></div></div>
+</div></div></figure>
+
+<figure><figcaption>Multiple choice (tap an answer)</figcaption><div class="phone"><div class="body" style="padding-top:18px">
+<div class="bar"><button class="icon" aria-label="End session"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="soft">13 of 34</span><button class="icon" aria-label="Pause timer"><svg class="i" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button></div>
+<svg class="peel" data-left=".58" data-time="14:40" width="112" viewBox="0 0 240 240" style="margin:0 auto"></svg>
+<p class="soft sm" style="margin:16px 0 6px">Cell biology</p><p class="q" style="font-size:23px">Which part of the cell makes most of its ATP?</p>
+<div class="stack" id="mc" style="margin-top:18px;gap:10px"><button>Nucleus</button><button>Golgi apparatus</button><button data-right>Mitochondrion</button><button>Ribosome</button></div>
+<div class="grow" style="min-height:14px"></div><p id="mcmsg" role="status" class="sm soft" style="margin-bottom:12px">Try to answer in your head before you look at the choices.</p>
+<div id="mcrate" class="rate" style="grid-template-columns:repeat(3,1fr)" hidden><button>Hard<small>2 days</small></button><button class="good">Good<small>5 days</small></button><button>Easy<small>11 days</small></button></div>
+<button class="cta" id="mcnext" hidden>Next card</button>
+</div></div></figure>
+
+<figure><figcaption>Break</figcaption><div class="phone"><div class="body">
+<div class="grow" style="display:grid;place-items:center;align-content:center"><svg class="peel" data-left="0" data-time="5:00" data-sub="break" width="270" viewBox="0 0 240 240"></svg></div>
+<h2>Fully peeled. Take a break.</h2><p class="soft" style="margin:10px 0 24px">You reviewed 22 cards and remembered 19. Stand up, drink some water, look far away.</p>
+<div class="stack"><button class="cta">Start next round</button><button class="alt">Finish for today</button></div>
+</div></div></figure>
+
+<figure><figcaption>AI keys</figcaption><div class="phone"><div class="body">
+<div class="bar" style="justify-content:flex-start;gap:14px"><button class="icon" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>AI keys</h2></div>
+<p class="soft" style="margin:8px 0 12px">Pomocard uses the first ready key. When it runs out, the next one takes over. Drag to change the order.</p>
+<div id="keys"></div>
+<div class="grow" style="min-height:16px"></div>
+<p class="soft sm" style="margin-bottom:14px">Keys stay on this device. They're locked away and never synced.</p>
+<button class="cta">Add a key</button>
+</div></div></figure>
+
+<figure><figcaption>Settings and account</figcaption><div class="phone"><div class="body">
+<div class="bar" style="justify-content:flex-start;gap:14px"><button class="icon" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Settings</h2></div>
+<h3 style="margin:18px 0 12px">Theme</h3><div class="swatches" id="sw"></div>
+<h3 style="margin:26px 0 2px">Account</h3>
+<div class="row"><div><b>sam@example.com</b><span class="soft sm">Last synced 2 minutes ago</span></div><button class="link">Sync now</button></div>
+<div class="row"><div><b>Sign out</b></div></div>
+<div class="row"><div><b class="warn">Delete account and cloud data</b></div></div>
+<h3 style="margin:18px 0 2px">Studying</h3>
+<div class="row"><div><b>AI keys</b><span class="soft sm">2 of 4 ready</span></div></div>
+<div class="row"><div><b>Timer</b><span class="soft sm">25 min focus, 5 min break</span></div></div>
+<div class="row"><div><b>Daily reminder</b><span class="soft sm">Off</span></div></div>
+<div class="row"><div><b>Backup file</b><span class="soft sm">Save or restore your decks</span></div></div>
+</div></div></figure>
+</main>
+<script>
+const $=(q,r=document)=>r.querySelector(q),$$=(q,r=document)=>[...r.querySelectorAll(q)];
+// The lychee timer: 24 shell bumps; peeled ones shrink to a pale outline.
+function peel(s){const N=24,left=Math.round(N*s.dataset.left),c=(r,i,R)=>{const a=(i+.5)*2*Math.PI/N-Math.PI/2;return `cx="${120+R*Math.cos(a)}" cy="${128+R*Math.sin(a)}" r="${r}"`};
+let o=`<path d="M120 36V16" stroke="var(--leaf)" stroke-width="6" stroke-linecap="round"/><path d="M122 27C130 5 152 1 174 8C167 28 146 37 122 27Z" fill="var(--leaf)"/>`;
+for(let i=0;i<N;i++)o+=i>=N-left?`<circle ${c(14,i,88)} fill="var(--main)"/><circle ${c(3.2,i,92)} fill="var(--on)" opacity=".45"/>`:`<circle ${c(5,i,88)} fill="var(--line)"/>`;
+o+=`<circle cx="120" cy="128" r="79" fill="var(--card)"/>`;
+if(s.dataset.face)o+=`<rect x="90" y="84" width="60" height="84" rx="12" fill="var(--pale)" transform="rotate(-10 120 128)"/><rect x="90" y="84" width="60" height="84" rx="12" fill="var(--main)"/><path d="M120 104V130L136 141" fill="none" stroke="var(--on)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`;
+if(s.dataset.time)o+=`<text x="120" y="${s.dataset.sub?137:144}" text-anchor="middle" font-family="Gabarito" font-weight="700" font-size="46" fill="var(--text)">${s.dataset.time}</text>`;
+if(s.dataset.sub)o+=`<text x="120" y="162" text-anchor="middle" font-family="Atkinson" font-size="18" fill="var(--soft)">${s.dataset.sub}</text>`;
+s.innerHTML=o;s.setAttribute('role','img');s.setAttribute('aria-label',s.dataset.time?`${s.dataset.time} left`:'Lychee timer')}
+$$('.peel').forEach(peel);
+const T=['White','Dark','Blue','Pink'],bgs=['#fff','#121316','#eaf2ff','#ffeff3'],mains=['#c22a45','#ff8a9b','#1f57c8','#b8275a'];
+$('#pick').innerHTML=T.map(t=>`<button>${t}</button>`).join('');
+$('#sw').innerHTML=T.map((t,i)=>`<button><i style="background:${bgs[i]}"><svg width="24" height="24"><circle cx="12" cy="12" r="11" fill="${mains[i]}"/></svg></i>${t}</button>`).join('');
+function theme(t){document.body.dataset.theme=t.toLowerCase();[$('#pick'),$('#sw')].forEach(g=>$$('button',g).forEach(b=>b.setAttribute('aria-pressed',b.textContent===t)))}
+$$('#pick button,#sw button').forEach(b=>b.onclick=()=>theme(b.textContent));
+const want=location.hash.slice(1);theme(T.find(t=>t.toLowerCase()===want)||'White');
+const ic=['M4 11l8-7 8 7v9H4z','M4 8h11v12H4zM8 4h12v12','M12 5v14M5 12h14','M5 20v-7M12 20V5M19 20v-10'];
+$$('.nav').forEach(n=>n.innerHTML=['Home','Decks','Create','Stats'].map((t,i)=>`<button class="${i==n.dataset.on?'on':''}"><svg class="i" viewBox="0 0 24 24"><path d="${ic[i]}"/></svg>${t}</button>`).join(''));
+$('#keys').innerHTML=[['My Gemini key','Google Gemini','Resting until 3:40 PM','soft'],['OpenRouter','OpenRouter','Ready, in use now','ok'],['NVIDIA','NVIDIA NIM','Ready','ok'],['Claude','Anthropic Claude','Out of credit. Tap to test again','warn']].map(k=>`<div class="row"><div><b>${k[0]}</b><span class="soft sm">${k[1]}</span><br><span class="sm ${k[3]}">${k[2]}</span></div><svg class="i soft" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></svg></div>`).join('');
+$$('.one button').forEach(b=>b.onclick=()=>$$('button',b.parentNode).forEach(x=>x.setAttribute('aria-pressed',x===b)));
+$$('.many button').forEach(b=>b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true'));
+function flip(open){$('.a').hidden=!open;$('#hint').hidden=open;$('#show').hidden=open;$('#rate').hidden=!open;$('#card').setAttribute('aria-expanded',open)}
+if(location.search==="?back")flip(true);
+$('#card').onclick=()=>flip($('.a').hidden);$('#show button').onclick=()=>flip(true);$$('#rate button').forEach(b=>b.onclick=()=>flip(false));
+function mcReset(){$$('#mc button').forEach(b=>{b.className='';b.disabled=false;$('small',b)?.remove()});$('#mcrate').hidden=$('#mcnext').hidden=true;$('#mcmsg').textContent='Try to answer in your head before you look at the choices.'}
+function mcPick(b){const good='right'in b.dataset,r=$('#mc [data-right]');$$('#mc button').forEach(x=>x.disabled=true);r.className='right';r.insertAdjacentHTML('beforeend','<small>\u2713 Correct answer</small>');
+if(!good){b.className='wrong';b.insertAdjacentHTML('beforeend','<small>\u2715 Your answer</small>')}
+$('#mcmsg').textContent=good?'Correct. How well did you know it?':"Not quite. You'll see this card again in 10 minutes.";$('#mcrate').hidden=!good;$('#mcnext').hidden=good}
+$$('#mc button').forEach(b=>b.onclick=()=>mcPick(b));$$('#mcrate button,#mcnext').forEach(b=>b.onclick=mcReset);
+if(location.search==='?right')mcPick($('#mc [data-right]'));if(location.search==='?back')mcPick($('#mc button'));
+</script></body></html>
