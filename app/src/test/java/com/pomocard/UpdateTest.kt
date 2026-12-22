@@ -11,7 +11,10 @@ import com.pomocard.update.plainNotes
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Headers.Companion.headersOf
@@ -35,12 +38,14 @@ class UpdateTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val server = MockWebServer()
     private lateinit var updater: Updater
+    private lateinit var settings: SettingsStore
 
     @Before
     fun start() {
         server.start()
         val store = PreferenceDataStoreFactory.create { File(context.cacheDir, "${UUID.randomUUID()}.preferences_pb") }
-        updater = Updater(context, SettingsStore(store), server.url("/latest").toString())
+        settings = SettingsStore(store)
+        updater = Updater(context, settings, server.url("/latest").toString())
     }
 
     @After
@@ -77,6 +82,20 @@ class UpdateTest {
         reply(404, "")
         assertNull(updater.check())
         assertNull("no release yet isn't a problem", updater.status.value.problem)
+    }
+
+    @Test
+    fun `coming back to the app offers what was found, until the user says later`() = runBlocking {
+        reply(200, release("99.0.0"))
+        updater.check()
+        updater.checkQuietly()
+        withTimeout(5_000) { updater.status.first { it.showing } }
+        assertEquals("GitHub is asked once", 1, server.requestCount)
+        updater.later()
+        withTimeout(5_000) { settings.laterVersion.first { it == "99.0.0" } }
+        updater.checkQuietly()
+        delay(300)
+        assertFalse(updater.status.value.showing)
     }
 
     @Test

@@ -32,6 +32,7 @@ import org.json.JSONObject
 private const val LATEST = "https://api.github.com/repos/4cesu/PomoCard/releases/latest"
 private const val MAX_BYTES = 200L * 1024 * 1024
 private const val NOT_FOUND = 404
+private const val FRESH_MS = 3_600_000L
 
 data class UpdateStatus(
     /** A version newer than this one, if there is any. */
@@ -57,18 +58,26 @@ class Updater(
     private val latest: String = LATEST,
     // An update may take a while on a slow connection, but never moves to an unencrypted address.
     private val http: OkHttpClient = OkHttpClient.Builder().followSslRedirects(false).readTimeout(60, TimeUnit.SECONDS).build(),
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     // Not tied to a screen, so leaving one doesn't stop a download.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _status = MutableStateFlow(UpdateStatus())
+
+    @Volatile
+    private var checkedAt: Long? = null
     val status: StateFlow<UpdateStatus> = _status.asStateFlow()
 
     val installed: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
-    /** Looks for a new version when the app opens, and offers it unless the user said "Later" to it. */
+    /**
+     * Offers a new version whenever the app comes to the front, unless the user said "Later" to it.
+     * What the background check already found is used, so GitHub isn't asked every time.
+     */
     fun checkQuietly() {
         scope.launch {
-            val release = check() ?: return@launch
+            val fresh = checkedAt.let { it != null && now() - it in 0..FRESH_MS }
+            val release = (if (fresh) _status.value.release else check()) ?: return@launch
             settings.setNoticedVersion(release.version)
             if (settings.laterVersion.first() != release.version) _status.update { it.copy(showing = true) }
         }
@@ -96,6 +105,7 @@ class Updater(
             problem = "Couldn't check for updates. Try again later."
             _status.value.release
         }
+        if (problem == null) checkedAt = now()
         _status.update { it.copy(release = found, checking = false, problem = problem) }
         return found
     }

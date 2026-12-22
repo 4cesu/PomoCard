@@ -14,14 +14,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as PomocardApp
         UpdateWorker.plan(this)
-        // Not again after turning the phone.
-        if (savedInstanceState == null) app.updater.checkQuietly()
         setContent { PomocardUi(app) }
     }
 
     override fun onStart() {
         super.onStart()
         Notices.clearUpdate(this)
+        (application as PomocardApp).updater.checkQuietly()
         SyncWorker.start(this)
     }
 
