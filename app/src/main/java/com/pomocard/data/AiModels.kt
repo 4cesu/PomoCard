@@ -154,8 +154,8 @@ interface AiDao {
     @Query("SELECT * FROM made_cards WHERE id = :id")
     suspend fun madeCard(id: String): MadeCard?
 
-    @Query("SELECT * FROM job_parts WHERE jobId = :jobId AND done = 0 ORDER BY position LIMIT 1")
-    suspend fun nextPart(jobId: String): JobPart?
+    @Query("SELECT * FROM job_parts WHERE jobId = :jobId AND done = 0 ORDER BY position")
+    suspend fun openParts(jobId: String): List<JobPart>
 
     @Insert
     suspend fun insertJob(job: Job)

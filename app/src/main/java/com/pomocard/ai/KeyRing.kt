@@ -5,6 +5,7 @@ import com.pomocard.data.AiDao
 import com.pomocard.data.AiService
 import com.pomocard.data.ApiKey
 import com.pomocard.data.KeyStatus
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,8 +33,11 @@ class RequestRefused(message: String) : Exception(message)
 
 /** What one job has learned about its keys: which to skip, and which services refused the request. */
 class JobMemory {
-    internal val skipped = mutableSetOf<String>()
-    internal val refusedBy = mutableSetOf<Pair<AiService, String>>()
+    // Several requests of one job use this at the same time.
+    internal val skipped: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    internal val refusedBy: MutableSet<Pair<AiService, String>> = ConcurrentHashMap.newKeySet()
+
+    @Volatile
     internal var lastProblem = ""
 }
 
@@ -48,9 +52,10 @@ class KeyRing(
     private val now: () -> Long = System::currentTimeMillis,
     private val retryDelayMs: Long = 2_000,
 ) {
+    private val open = mutableListOf<Asking>()
     private val _asking = MutableStateFlow<Asking?>(null)
 
-    /** Null when no AI is being waited for. */
+    /** The request that has been waiting longest, or null when no AI is being waited for. */
     val asking: StateFlow<Asking?> = _asking.asStateFlow()
 
     suspend fun ask(system: String, user: String, memory: JobMemory): String {
@@ -78,18 +83,31 @@ class KeyRing(
             ?: throw AiError(Trouble.BadKey, "This key can't be unlocked on this device any more. Delete it and add it again.")
         val target = AiTarget(key.service, key.baseUrl, secret)
         return try {
-            _asking.value = Asking(key.label, now())
-            client.ask(target, key.model, system, user)
+            waiting(Asking(key.label, now())) { client.ask(target, key.model, system, user) }
         } catch (error: AiError) {
             if (error.trouble != Trouble.Down) throw error
             Log.w("Pomocard", "${key.service} didn't answer, trying once more", error)
             delay(retryDelayMs)
-            _asking.value = Asking(key.label, now(), secondTry = true)
-            client.ask(target, key.model, system, user)
-        } finally {
-            _asking.value = null
+            waiting(Asking(key.label, now(), secondTry = true)) { client.ask(target, key.model, system, user) }
         }
     }
+
+    private suspend fun waiting(asking: Asking, ask: suspend () -> String): String {
+        show { open += asking }
+        return try {
+            ask()
+        } finally {
+            show { open -= asking }
+        }
+    }
+
+    private fun show(change: () -> Unit) = synchronized(open) {
+        change()
+        _asking.value = open.firstOrNull()
+    }
+
+    /** True when the key that is next in line ran into a limit last time, so it shouldn't get several requests at once. */
+    suspend fun nextIsLimited() = (dao.keys().firstOrNull { it.isReady(now()) }?.strikes ?: 0) > 0
 
     private suspend fun record(key: ApiKey, error: AiError) {
         val status = error.trouble.status

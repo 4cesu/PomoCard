@@ -2,6 +2,7 @@ package com.pomocard.ai
 
 import com.pomocard.data.AiService
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -31,6 +32,7 @@ const val ANSWER_LIMIT_MINUTES = 5L
 
 /** Talks to AI services: Claude in its own format, all others in OpenAI's. */
 class AiClient(private val http: OkHttpClient = defaultHttp, private val now: () -> Long = System::currentTimeMillis) {
+    private val accepted = ConcurrentHashMap<String, Int>()
 
     suspend fun models(target: AiTarget): List<String> {
         val path = if (target.service == AiService.Claude) "models?limit=1000" else "models"
@@ -42,17 +44,40 @@ class AiClient(private val http: OkHttpClient = defaultHttp, private val now: ()
 
     suspend fun ask(target: AiTarget, model: String, system: String, user: String): String {
         val message = JSONObject().put("role", "user").put("content", user)
-        val body = JSONObject().put("model", model)
         if (target.service == AiService.Claude) {
+            val body = JSONObject().put("model", model)
             body.put("max_tokens", CLAUDE_MAX_TOKENS).put("system", system).put("messages", JSONArray().put(message))
             return joinText(send(target, "messages", body).optJSONArray("content") ?: throw unreadable())
         }
         val instructions = JSONObject().put("role", "system").put("content", system)
-        body.put("messages", JSONArray().put(instructions).put(message))
-        val reply = send(target, "chat/completions", body).optJSONArray("choices")?.optJSONObject(0)
-            ?.optJSONObject("message") ?: throw unreadable()
+        val messages = JSONArray().put(instructions).put(message)
+        val reply = sendThinkingLess(target, model) { JSONObject().put("model", model).put("messages", messages) }
+            .optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: throw unreadable()
         return reply.optJSONArray("content")?.let(::joinText)
             ?: if (reply.isNull("content")) "" else reply.optString("content")
+    }
+
+    /**
+     * Long thinking makes cards slow and hardly better, so it is turned down where the service allows it.
+     * Models that refuse the setting are asked again without it, and that is remembered while the app is open.
+     */
+    private suspend fun sendThinkingLess(target: AiTarget, model: String, body: () -> JSONObject): JSONObject {
+        val settings = when (target.service) {
+            AiService.Gemini, AiService.OpenAi -> listOf("reasoning_effort" to "low")
+            AiService.OpenRouter -> listOf("none", "low").map { "reasoning" to JSONObject().put("effort", it) }
+            else -> emptyList()
+        }
+        val id = target.baseUrl + model
+        var at = accepted[id] ?: 0
+        while (true) {
+            try {
+                val request = body().apply { settings.getOrNull(at)?.let { (name, value) -> put(name, value) } }
+                return send(target, "chat/completions", request).also { accepted[id] = at }
+            } catch (e: AiError) {
+                if (!e.rejected || at >= settings.size) throw e
+                at++
+            }
+        }
     }
 
     private fun joinText(blocks: JSONArray) = (0 until blocks.length()).mapNotNull(blocks::optJSONObject)

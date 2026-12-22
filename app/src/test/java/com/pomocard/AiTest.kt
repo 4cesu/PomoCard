@@ -21,6 +21,9 @@ import com.pomocard.data.JobStatus
 import com.pomocard.data.KeyStatus
 import com.pomocard.data.PomocardDb
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
@@ -58,7 +61,7 @@ class AiTest {
     private var time = Instant.parse("2026-03-01T13:00:00Z").toEpochMilli()
     private val ring = KeyRing(dao, Backwards, AiClient(now = { time }), { time }, retryDelayMs = 0)
     private val decks = DeckRepository(db.dao())
-    private val jobs = CardJobs(db, ring, decks) { time }
+    private val jobs = CardJobs(db, ring, decks, atOnce = 1) { time }
 
     @Before
     fun start() = server.start()
@@ -218,9 +221,9 @@ class AiTest {
     @Test
     fun `a request two services refuse stops the job`() {
         addKeys(AiService.OpenAi, AiService.Gemini, AiService.Claude)
-        repeat(3) { reply(400, error("bad request")) }
+        repeat(5) { reply(400, error("bad request")) }
         assertThrows(RequestRefused::class.java) { ask() }
-        assertEquals(2, server.requestCount)
+        assertEquals("each is also asked without the thinking setting", 4, server.requestCount)
         assertEquals(KeyStatus.Ready, key(0).status)
     }
 
@@ -362,6 +365,88 @@ class AiTest {
         assertTrue("- First" in server.takeRequest().body!!.utf8())
         assertEquals(listOf("First", "Second"), dao.made(id).map { it.question })
         assertEquals(JobStatus.Ready, dao.job(id)!!.status)
+    }
+
+    @Test
+    fun `thinking is turned down, and models that refuse that are asked without it`() {
+        addKeys(AiService.OpenRouter)
+        reply(400, error("Reasoning is mandatory for this endpoint and cannot be disabled."))
+        reply(400, error("Unsupported"))
+        repeat(2) { answer("hi") }
+        repeat(2) { assertEquals("hi", ask()) }
+        val sent = List(4) { JSONObject(server.takeRequest().body!!.utf8()).optJSONObject("reasoning")?.getString("effort") }
+        assertEquals("the second question knows right away", listOf("none", "low", null, null), sent)
+        assertEquals(KeyStatus.Ready, key(0).status)
+    }
+
+    /** Answers each part with a card named after its first word, once [together] requests are waiting. */
+    private fun answerTogether(together: Int, most: AtomicInteger, limited: String? = null) {
+        val all = CountDownLatch(together)
+        val waiting = AtomicInteger()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val now = waiting.incrementAndGet()
+                most.updateAndGet { maxOf(it, now) }
+                all.countDown()
+                all.await(5, TimeUnit.SECONDS)
+                Thread.sleep(50)
+                waiting.decrementAndGet()
+                val text = JSONObject(request.body!!.utf8()).getJSONArray("messages").getJSONObject(1).getString("content")
+                val name = text.substringAfter("<material>").trim().substringBefore(' ')
+                if (name == limited) return MockResponse(429, headersOf("Retry-After", "60"), error("limit"))
+                val content = """{"cards":[${card(name)},${card("Same in every part")}]}"""
+                return MockResponse(200, headersOf(), JSONObject().put("choices", JSONArray().put(JSONObject().put("message", JSONObject().put("content", content)))).toString())
+            }
+        }
+    }
+
+    private val sixParts = List(6) { "Part$it " + "word ".repeat(1400) }.joinToString("\n\n")
+
+    @Test
+    fun `four parts are written at once, in the right order and without repeats`() = runBlocking {
+        addKeys(AiService.Gemini)
+        val most = AtomicInteger()
+        answerTogether(4, most)
+        val fast = CardJobs(db, ring, decks) { time }
+        val id = make(null, sixParts)
+        fast.run(id)
+        assertEquals(4, most.get())
+        assertEquals(JobStatus.Ready, dao.job(id)!!.status)
+        val made = dao.made(id).map { it.question }
+        assertEquals(List(6) { "Part$it" }, made - "Same in every part")
+        assertEquals(7, made.size)
+        assertNull(ring.asking.value)
+    }
+
+    @Test
+    fun `when one request hits a limit the others are kept, and then it goes one at a time`() = runBlocking {
+        addKeys(AiService.Gemini)
+        val most = AtomicInteger()
+        answerTogether(4, most, limited = "Part1")
+        val fast = CardJobs(db, ring, decks) { time }
+        val id = make(null, sixParts)
+        fast.run(id)
+        assertEquals(JobStatus.Paused, dao.job(id)!!.status)
+        assertTrue(dao.made(id).map { it.question }.containsAll(listOf("Part0", "Part2")))
+
+        time += 61_000
+        most.set(0)
+        answerTogether(1, most)
+        fast.run(id)
+        assertEquals(1, most.get())
+        assertEquals(JobStatus.Ready, dao.job(id)!!.status)
+        assertEquals(List(6) { "Part$it" }, dao.made(id).map { it.question } - "Same in every part")
+    }
+
+    @Test
+    fun `cards come from different sections, and longer ones get more`() {
+        val text = List(12) { "Page $it. " + "word ".repeat(200) }.joinToString("\n\n")
+        val plan = CardJobs.planParts(text, 50)
+        assertEquals(50, plan.sumOf { it.second!! })
+        assertEquals("no text is asked about twice", plan.size, plan.map { it.first }.distinct().size)
+        assertEquals(4, plan.size)
+        val uneven = CardJobs.planParts("x".repeat(8000) + "\n\n" + "y".repeat(80), 10)
+        assertTrue(uneven.none { it.first.startsWith("y") && it.second!! > 1 })
     }
 
     @Test

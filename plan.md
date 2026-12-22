@@ -104,6 +104,11 @@ Google project share one limit, so switching between them does not help. The Add
 say this. Keys from different services are the most reliable backup. Each service's own terms
 still apply to using several accounts.
 
+**Speed:** up to 4 requests run at once, each for about 15 cards from its own section of the text.
+Parts about the same text take turns, so cards don't repeat. After a limit (429) the job goes on one
+request at a time. Gemini and OpenAI are asked for low thinking and OpenRouter for none; a model that
+refuses the setting is asked again without it.
+
 ### 3.5 Study
 Techniques, in order of how much they matter:
 

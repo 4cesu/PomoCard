@@ -10,8 +10,11 @@ import org.json.JSONObject
 
 enum class Trouble { Limit, NoCredit, BadKey, Refused, NoModel, Down, BadRequest }
 
-/** @param retryAt when the service said to come back, if it did. */
-class AiError(val trouble: Trouble, val reason: String, val retryAt: Long? = null) : Exception(reason)
+/**
+ * @param retryAt when the service said to come back, if it did.
+ * @param rejected the service read the request and didn't accept what was in it.
+ */
+class AiError(val trouble: Trouble, val reason: String, val retryAt: Long? = null, val rejected: Boolean = false) : Exception(reason)
 
 private val NO_CREDIT_CODES = setOf(
     "insufficient_quota", "credit_balance_exhausted", "organization_spend_limit_exceeded", "project_spend_limit_exceeded",
@@ -39,7 +42,7 @@ internal fun readError(code: Int, header: (String) -> String?, body: String, now
         code >= 500 || code == 408 || code == 409 -> Trouble.Down
         else -> Trouble.BadRequest
     }
-    return AiError(trouble, reason, retryAt(header, body, now))
+    return AiError(trouble, reason, retryAt(header, body, now), rejected = trouble == Trouble.BadRequest && code in setOf(400, 422))
 }
 
 /** Handles `{"error": {...}}`, Gemini's `[{"error": {...}}]`, and `{"error": "text"}`. */
