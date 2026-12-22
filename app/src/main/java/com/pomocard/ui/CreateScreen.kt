@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -22,19 +23,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pomocard.ai.ANSWER_LIMIT_MINUTES
 import com.pomocard.ai.Asking
+import com.pomocard.ai.MAX_CARDS
 import com.pomocard.data.ApiKey
 import com.pomocard.data.CardType
 import com.pomocard.data.DeckSummary
@@ -51,6 +60,7 @@ private val FileTypes = arrayOf(
 private const val CLOCK_TICK_MS = 500L
 private const val SLOW_ANSWER_MS = 45_000L
 private val Counts = listOf(10, 25, 50, null)
+private const val COUNT_DIGITS = 3
 
 /** Shows whichever step the user is at: choosing options, waiting for the AI, or checking its cards. */
 @Composable
@@ -104,7 +114,11 @@ private fun OptionsStep(vm: CreateViewModel, onKeys: () -> Unit) {
             SendNote(options, keys)
             if (keys.any { it.enabled }) {
                 val count = options.count
-                MainButton(if (count == null) "Make cards" else "Make $count cards", vm::start, enabled = !options.reading)
+                MainButton(
+                    if (count == null || !options.countOk) "Make cards" else "Make ${plural(count, "card")}",
+                    vm::start,
+                    enabled = !options.reading && options.countOk,
+                )
             } else {
                 MainButton("Add an AI key", onKeys)
             }
@@ -136,7 +150,17 @@ private fun wordCount(text: String) = Regex("\\S+").findAll(text).count()
 private fun OptionChips(options: CreateOptions, vm: CreateViewModel) {
     val title = Modifier.padding(top = 18.dp, bottom = 10.dp)
     SectionTitle("How many cards?", title)
-    Chips(Counts, { it?.toString() ?: "AI decides" }, { it == options.count }) { count -> vm.edit { it.copy(count = count) } }
+    val typed = options.typed
+    Chips(Counts.map { it?.toString() ?: "AI decides" } + "Custom", { it }, { it == if (typed != null) "Custom" else options.count?.toString() ?: "AI decides" }) { name ->
+        vm.edit {
+            when {
+                name != "Custom" -> it.copy(count = name.toIntOrNull(), typed = null)
+                it.typed != null -> it
+                else -> it.copy(count = 0, typed = "")
+            }
+        }
+    }
+    if (typed != null) AmountField(typed, options.countOk) { text -> vm.edit { it.copy(count = text.toIntOrNull() ?: 0, typed = text) } }
     SectionTitle("Card types", title)
     Chips(CardType.entries, { it.label }, { it in options.types }) { type ->
         // At least one type always stays chosen.
@@ -147,13 +171,32 @@ private fun OptionChips(options: CreateOptions, vm: CreateViewModel) {
 }
 
 @Composable
+private fun AmountField(typed: String, ok: Boolean, onChange: (String) -> Unit) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalFocusManager.current
+    // Opens the keyboard when Custom is tapped, but not when coming back to this screen.
+    LaunchedEffect(Unit) { if (typed.isEmpty()) focus.requestFocus() }
+    OutlinedTextField(
+        typed,
+        { text -> onChange(text.filter { it in '0'..'9' }.take(COUNT_DIGITS)) },
+        Modifier.padding(top = 12.dp).widthIn(max = 320.dp).fillMaxWidth().focusRequester(focus),
+        label = { Text("Number of cards") },
+        supportingText = { Text("From 1 to $MAX_CARDS. A short text may give you fewer.") },
+        isError = typed.isNotEmpty() && !ok,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions { keyboard.clearFocus() },
+    )
+}
+
+@Composable
 private fun SendNote(options: CreateOptions, keys: List<ApiKey>) {
     val names = keys.filter { it.enabled }.map { it.receiver }.distinct()
     val text = if (names.isEmpty()) {
         "You need an AI key first. Pomocard uses it to send your text to the AI service you choose."
     } else {
         val others = names.drop(1)
-        "Uses about ${plural(options.requests, "AI request")}. The text of this file is sent to ${names.first()}." +
+        (if (options.countOk) "Uses about ${plural(options.requests, "AI request")}. " else "") + "The text of this file is sent to ${names.first()}." +
             if (others.isEmpty()) "" else " If that key runs out, it's sent to ${others.joinToString(" or ")}."
     }
     SoftText(text, Modifier.padding(top = 22.dp, bottom = 12.dp), small = true)

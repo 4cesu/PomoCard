@@ -45,7 +45,7 @@ devices in sync. No ads, no tracking.
 - Scanned PDFs (pictures of pages) contain no text. Detect this and say so plainly.
 
 ### 3.2 Make cards
-- Options before generating: number of cards, difficulty, card types.
+- Options before generating: number of cards (10, 25, 50, AI decides, or any number from 1 to 500), difficulty, card types.
 - Card types: **question and answer**, **fill in the blank**, **multiple choice**.
 - **Multiple choice:** one right answer and three wrong ones, written by the AI from the same topic
   so they are believable. Choices are shuffled every time.

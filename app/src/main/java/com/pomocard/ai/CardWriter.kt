@@ -31,7 +31,8 @@ Reply with JSON only, no other text, in this shape:
 {"cards":[{"type":"qa","question":"...","answer":"...","wrong":[],"source":"..."}]}
 "source" is the one sentence from the material that proves the answer, copied exactly."""
 
-    fun user(job: Job, part: JobPart): String {
+    /** @param written questions already made from this same text. */
+    fun user(job: Job, part: JobPart, written: List<String> = emptyList()): String {
         val amount = part.wanted?.let { "Write exactly $it cards, or fewer if the material does not hold that many facts." }
             ?: "Write one card for each fact worth remembering, 15 at most."
         val types = job.cardTypes.joinToString("\n") {
@@ -49,9 +50,10 @@ Reply with JSON only, no other text, in this shape:
             Difficulty.Hard -> "Ask about causes, comparisons and applying ideas."
         }
         val mix = if (job.cardTypes.size > 1) "Mix these types evenly:" else "Use only this type:"
+        val skip = if (written.isEmpty()) "" else "\nThese cards already exist. Write new ones about other facts:\n" + written.joinToString("\n") { "- $it" }
         // A stray closing tag in the file must not end the material early.
         val text = part.text.replace("</material>", "")
-        return "$amount\n$mix\n$types\n$level\n\n<material>\n$text\n</material>"
+        return "$amount\n$mix\n$types\n$level$skip\n\n<material>\n$text\n</material>"
     }
 }
 

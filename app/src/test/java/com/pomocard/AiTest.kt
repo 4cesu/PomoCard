@@ -349,6 +349,22 @@ class AiTest {
     }
 
     @Test
+    fun `a large amount is asked for in rounds that don't repeat each other`() = runBlocking {
+        assertEquals(listOf(40, 40, 40), CardJobs.planParts(material, 120).map { it.second })
+        assertEquals(500, CardJobs.planParts(List(3) { "x".repeat(5000) }.joinToString("\n\n"), 500).sumOf { it.second!! })
+
+        addKeys(AiService.Gemini)
+        val id = make(51)
+        answer("""{"cards":[${card("First")}]}""")
+        answer("""{"cards":[${card("First")},${card("Second")}]}""")
+        jobs.run(id)
+        assertFalse("already exist" in server.takeRequest().body!!.utf8())
+        assertTrue("- First" in server.takeRequest().body!!.utf8())
+        assertEquals(listOf("First", "Second"), dao.made(id).map { it.question })
+        assertEquals(JobStatus.Ready, dao.job(id)!!.status)
+    }
+
+    @Test
     fun `cards are spread over the whole text`() {
         val text = List(20) { "x".repeat(5000) }.joinToString("\n\n")
         assertEquals(10, CardJobs.planParts(text, 10).size)

@@ -14,6 +14,10 @@ import com.pomocard.data.PomocardDb
 import com.pomocard.extract.splitText
 import java.util.UUID
 
+/** More than this in one answer often gets cut off by the AI. */
+private const val MAX_PER_REQUEST = 50
+const val MAX_CARDS = 500
+
 /** Creates jobs and works through them part by part. Safe to stop and start again at any time. */
 class CardJobs(
     private val db: PomocardDb,
@@ -62,9 +66,13 @@ class CardJobs(
 
     /** Asks a second time when the first reply is unreadable; null when both were. */
     private suspend fun write(job: Job, part: JobPart, memory: JobMemory): ParsedCards? {
-        val known = dao.made(job.id).map { it.question.plain() }.toSet()
+        val made = dao.made(job.id)
+        val known = made.map { it.question.plain() }.toSet()
+        // Large amounts ask about the same text more than once, so the AI has to know what it already wrote.
+        val material = part.text.plain()
+        val written = made.filter { card -> card.source?.let { it.plain() in material } == true }.map { it.question }
         repeat(2) {
-            val reply = ring.ask(CardPrompt.SYSTEM, CardPrompt.user(job, part), memory)
+            val reply = ring.ask(CardPrompt.SYSTEM, CardPrompt.user(job, part, written), memory)
             CardParser.parse(reply, job, part, known)?.let { return it }
             Log.w("Pomocard", "The AI's reply for part ${part.position} couldn't be read")
         }
@@ -80,12 +88,17 @@ class CardJobs(
     }
 
     companion object {
-        /** Splits the text and spreads the wanted cards over it. Parts that need no cards are left out. */
+        /** Splits the text and spreads the wanted cards over it. Parts that need no cards are left out, and ones that need many are repeated. */
         fun planParts(text: String, count: Int?): List<Pair<String, Int?>> {
             val parts = splitText(text)
             if (count == null) return parts.map { it to null }
-            return parts.mapIndexed { i, part -> part to ((i + 1) * count / parts.size - i * count / parts.size) }
-                .filter { it.second > 0 }
+            return share(count, parts.size).flatMapIndexed { i, wanted ->
+                val requests = (wanted + MAX_PER_REQUEST - 1) / MAX_PER_REQUEST
+                share(wanted, requests).map { parts[i] to it }
+            }
         }
+
+        /** Divides [total] into [pieces] as evenly as possible. */
+        private fun share(total: Int, pieces: Int) = List(pieces) { (it + 1) * total / pieces - it * total / pieces }
     }
 }

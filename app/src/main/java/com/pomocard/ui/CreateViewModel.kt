@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pomocard.ai.Asking
 import com.pomocard.ai.CardJobs
+import com.pomocard.ai.MAX_CARDS
 import com.pomocard.data.AiDao
 import com.pomocard.data.ApiKey
 import com.pomocard.data.CardDraft
@@ -39,9 +40,12 @@ data class CreateOptions(
     val problem: String? = null,
     /** Null lets the AI decide. */
     val count: Int? = 25,
+    /** What the user typed as their own amount, or null when they picked one of the others. */
+    val typed: String? = null,
     val types: Set<CardType> = setOf(CardType.QuestionAnswer, CardType.FillBlank),
     val difficulty: Difficulty = Difficulty.Medium,
 ) {
+    val countOk = count == null || count in 1..MAX_CARDS
     val requests = material?.let { CardJobs.planParts(it.text, count).size } ?: 0
 }
 
@@ -100,6 +104,7 @@ class CreateViewModel(
     fun start() {
         val options = _options.value
         val material = options.material ?: return
+        if (!options.countOk) return
         _options.value = options.copy(material = null)
         viewModelScope.launch {
             startWork(jobs.create(material.name, material.text, options.count, options.types, options.difficulty))
