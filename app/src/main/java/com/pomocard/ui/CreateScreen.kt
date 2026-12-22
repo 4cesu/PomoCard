@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -22,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,6 +33,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pomocard.ai.ANSWER_LIMIT_MINUTES
+import com.pomocard.ai.Asking
 import com.pomocard.data.ApiKey
 import com.pomocard.data.CardType
 import com.pomocard.data.DeckSummary
@@ -37,10 +42,14 @@ import com.pomocard.data.Difficulty
 import com.pomocard.data.Job
 import com.pomocard.data.JobStatus
 import com.pomocard.extract.Material
+import com.pomocard.study.clock
+import kotlinx.coroutines.delay
 
 private val FileTypes = arrayOf(
     "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/*", "application/octet-stream",
 )
+private const val CLOCK_TICK_MS = 500L
+private const val SLOW_ANSWER_MS = 45_000L
 private val Counts = listOf(10, 25, 50, null)
 
 /** Shows whichever step the user is at: choosing options, waiting for the AI, or checking its cards. */
@@ -179,14 +188,15 @@ private fun ProgressStep(view: JobView, layout: Layout, onRetry: () -> Unit, onK
     // With every part tried there is nothing left to retry.
     val canRetry = job.status != JobStatus.Running && done < total
     val lychee: @Composable () -> Unit = {
-        Lychee(1f - done.toFloat() / total, Modifier.widthIn(max = if (layout.short) 160.dp else 230.dp).fillMaxWidth())
+        Lychee(1f - done.toFloat() / total, Modifier.widthIn(max = if (layout.short) 160.dp else if (layout.height < 640.dp) 100.dp else 230.dp).fillMaxWidth())
     }
     val words: @Composable () -> Unit = {
         Column(Modifier.widthIn(max = 480.dp), Arrangement.spacedBy(12.dp)) {
             Text(titleFor(job), style = MaterialTheme.typography.headlineMedium)
             SoftText(job.name)
+            if (job.status == JobStatus.Running) WorkingStatus(view.asking)
             StatusLine("$done of ${plural(total, "part")} done, ${plural(view.cards.size, "card")} so far.", isError = false)
-            if (job.status == JobStatus.Running) SoftText("Needs internet. You can leave the app and it keeps going.")
+            if (job.status == JobStatus.Running) SoftText("You can leave the app and it keeps going.")
             job.message?.let { SoftText(it) }
             job.resumeAt?.let { SoftText("It carries on by itself at ${clockTime(it)}.") }
             Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {
@@ -206,6 +216,32 @@ private fun ProgressStep(view: JobView, layout: Layout, onRetry: () -> Unit, onK
             if (view.cards.isEmpty()) "Nothing has been made yet." else "The ${plural(view.cards.size, "card")} made so far will be thrown away.",
             "Stop", { stopping = false; onDiscard() }, { stopping = false },
         )
+    }
+}
+
+/** Moves and counts only while an AI is really being waited for, so a stuck job can't look busy. */
+@Composable
+private fun WorkingStatus(asking: Asking?) {
+    val waited by produceState(0L, asking) {
+        while (asking != null) {
+            value = (System.currentTimeMillis() - asking.since).coerceAtLeast(0)
+            delay(CLOCK_TICK_MS)
+        }
+        value = 0
+    }
+    val bar = Modifier.fillMaxWidth().height(6.dp)
+    if (asking == null) {
+        LinearProgressIndicator({ 0f }, bar, drawStopIndicator = {})
+        SoftText("Getting ready. If this doesn't change, check your internet connection.")
+        return
+    }
+    LinearProgressIndicator(bar)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+        SoftText(if (asking.secondTry) "${asking.label} didn't answer. Trying once more." else "${asking.label} is writing your cards.", Modifier.weight(1f))
+        Text(clock(waited), style = MaterialTheme.typography.titleMedium)
+    }
+    if (waited > SLOW_ANSWER_MS) {
+        SoftText("Still waiting for the answer. Some AI models take a few minutes. After $ANSWER_LIMIT_MINUTES minutes Pomocard stops waiting and tries again by itself.")
     }
 }
 

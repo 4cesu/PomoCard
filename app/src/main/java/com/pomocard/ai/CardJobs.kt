@@ -23,6 +23,9 @@ class CardJobs(
 ) {
     private val dao = db.aiDao()
 
+    /** Which AI is answering right now, if any. */
+    val asking = ring.asking
+
     suspend fun create(name: String, text: String, count: Int?, types: Set<CardType>, difficulty: Difficulty): String {
         val id = UUID.randomUUID().toString()
         val job = Job(id, name, count, types.map { it.name }, difficulty, JobStatus.Running, createdAt = now())

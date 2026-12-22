@@ -50,7 +50,7 @@ devices in sync. No ads, no tracking.
 - **Multiple choice:** one right answer and three wrong ones, written by the AI from the same topic
   so they are believable. Choices are shuffled every time.
   - Wrong pick: show the right answer and count it as **Again**.
-  - Right pick: the user rates **Hard / Good / Easy**, because a lucky guess is not knowing.
+  - Right pick: counts as known. A lucky guess corrects itself, because the card comes back and gets missed.
   - Right and wrong are shown with a symbol and words, not only colour.
   - Handwritten cards can be multiple choice too: the user types the wrong choices.
   - A card needs exactly one right answer and no repeated choices, or it is dropped.
@@ -108,7 +108,9 @@ still apply to using several accounts.
 Techniques, in order of how much they matter:
 
 1. **Spaced repetition (FSRS-6):** predicts when you will forget each card and shows it just
-   before. Rate each answer **Again / Hard / Good / Easy**. Target: remember 90%.
+   before. The app marks multiple choice and typed
+   fill in the blank answers itself; on other cards you say whether you knew it. The app works out how hard a card is
+   from how often you miss it (changed 2026-12-22 at the user's request). Target: remember 90%.
 2. **Active recall:** always try to answer before the card flips.
 3. **Mixed practice:** a session can mix several decks.
 4. **Pomodoro:** 25 minutes focus, 5 minutes break, a 15-minute break after 4 rounds. All

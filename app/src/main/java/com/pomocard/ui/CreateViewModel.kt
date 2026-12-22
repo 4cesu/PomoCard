@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pomocard.ai.Asking
 import com.pomocard.ai.CardJobs
 import com.pomocard.data.AiDao
 import com.pomocard.data.ApiKey
@@ -45,7 +46,7 @@ data class CreateOptions(
 }
 
 /** The job being worked on with everything the screens show about it. */
-data class JobView(val job: Job, val progress: JobProgress, val cards: List<MadeCard>)
+data class JobView(val job: Job, val progress: JobProgress, val cards: List<MadeCard>, val asking: Asking?)
 
 /** Tells a loaded "no job" apart from "still loading". */
 data class CurrentJob(val view: JobView?)
@@ -75,7 +76,9 @@ class CreateViewModel(
     private fun watch(job: Job?): Flow<CurrentJob> = if (job == null) {
         flowOf(CurrentJob(null))
     } else {
-        combine(dao.observeProgress(job.id), dao.observeMade(job.id)) { progress, cards -> CurrentJob(JobView(job, progress, cards)) }
+        combine(dao.observeProgress(job.id), dao.observeMade(job.id), jobs.asking) { progress, cards, asking ->
+            CurrentJob(JobView(job, progress, cards, asking))
+        }
     }
 
     fun edit(change: (CreateOptions) -> CreateOptions) = _options.update(change)

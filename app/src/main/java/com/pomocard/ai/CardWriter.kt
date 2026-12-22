@@ -37,7 +37,7 @@ Reply with JSON only, no other text, in this shape:
         val types = job.cardTypes.joinToString("\n") {
             when (it) {
                 CardType.QuestionAnswer -> "- \"qa\": a question and its answer."
-                CardType.FillBlank -> "- \"blank\": a sentence with the key word replaced by $BLANK, and that word as the answer."
+                CardType.FillBlank -> "- \"blank\": a sentence with the key word replaced by $BLANK, and that word as the answer. The user has to type it, so use one to three words, and leave enough in the sentence that only one answer fits."
                 CardType.MultipleChoice ->
                     "- \"choice\": a question, its answer, and exactly $MAX_WRONG_CHOICES believable but clearly wrong " +
                         "answers in \"wrong\", similar in length to the right one."

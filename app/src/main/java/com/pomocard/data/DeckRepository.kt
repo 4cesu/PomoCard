@@ -95,9 +95,6 @@ class DeckRepository(private val dao: PomocardDao, private val clock: Clock = Cl
     /** Due cards in mixed order, from one deck or from all of them. */
     suspend fun dueCards(deckId: String?): List<StudyCard> = dao.dueCards(now(), deckId).shuffled()
 
-    /** What each rating would do to this card right now. */
-    fun preview(item: StudyCard): Map<Rating, Outcome> = Rating.entries.associateWith { outcome(item, it) }
-
     suspend fun review(item: StudyCard, rating: Rating, durationMs: Long): StudyCard {
         val now = now()
         val outcome = outcome(item, rating)
@@ -115,7 +112,7 @@ class DeckRepository(private val dao: PomocardDao, private val clock: Clock = Cl
         return item.copy(schedule = updated)
     }
 
-    private fun outcome(item: StudyCard, rating: Rating): Outcome {
+    internal fun outcome(item: StudyCard, rating: Rating): Outcome {
         val schedule = item.schedule
         val memory = Memory(schedule.state, schedule.step, schedule.stability, schedule.difficulty)
         val outcome = Fsrs.review(memory, rating, schedule.lastReview?.let { elapsedDays(schedule.state, it) } ?: 0)

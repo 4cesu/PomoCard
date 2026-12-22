@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.pomocard.ai.AiClient
 import com.pomocard.ai.AiTarget
+import com.pomocard.ai.Asking
 import com.pomocard.ai.CardJobs
 import com.pomocard.ai.JobMemory
 import com.pomocard.ai.KeyRing
@@ -22,8 +23,10 @@ import com.pomocard.data.PomocardDb
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.Headers.Companion.headersOf
 import org.json.JSONArray
 import org.json.JSONObject
@@ -195,6 +198,21 @@ class AiTest {
         assertEquals(KeyStatus.Resting, key(0).status)
         server.close()
         assertEquals(time + 60_000, nextAt())
+    }
+
+    @Test
+    fun `the screen can see which key is being asked, and that it is a second try`() {
+        addKeys(AiService.Gemini)
+        val seen = mutableListOf<Asking?>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                seen += ring.asking.value
+                return MockResponse(503)
+            }
+        }
+        assertThrows(NoKeysLeft::class.java) { ask() }
+        assertEquals(listOf(Asking("Key 0", time), Asking("Key 0", time, secondTry = true)), seen)
+        assertNull(ring.asking.value)
     }
 
     @Test

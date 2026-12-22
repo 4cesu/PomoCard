@@ -19,10 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,19 +33,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,7 +57,6 @@ import com.pomocard.data.CardType
 import com.pomocard.data.StudyCard
 import com.pomocard.study.Focus
 import com.pomocard.study.Phase
-import com.pomocard.study.Rating
 import com.pomocard.study.StudyQueue
 import com.pomocard.study.clock
 import kotlinx.coroutines.delay
@@ -79,17 +85,17 @@ fun StudyScreen(state: StudyState, focus: Focus?, layout: Layout, vm: StudyViewM
             }
         }
     }
-    val choosing = item.card.type == CardType.MultipleChoice
+    val selfMarked = item.card.type == CardType.QuestionAnswer
     // A fresh scroll position for every card, so a question is never off screen.
     val scroll = key(item.card.id, item.schedule.updatedAt) { rememberScrollState() }
     val question: @Composable (Modifier) -> Unit = { modifier ->
         key(item.card.id, item.schedule.updatedAt) {
-            if (choosing) PlainQuestion(item, layout, modifier) else FlashCard(item, state.revealed, layout, vm::reveal, modifier)
+            if (selfMarked) FlashCard(item, state.revealed, layout, vm::reveal, modifier) else PlainQuestion(item, layout, modifier)
         }
     }
     val answers: @Composable () -> Unit = {
-        if (choosing) Choices(state, layout, vm::pick)
-        Actions(state, choosing, vm)
+        Choices(state, layout, vm::pick)
+        Actions(state, vm)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         SessionBar(state.queue, focus, left, peel, bigClock, vm::togglePause, onClose)
@@ -105,12 +111,12 @@ fun StudyScreen(state: StudyState, focus: Focus?, layout: Layout, vm: StudyViewM
                     answers()
                 }
             }
-        } else if (choosing || layout.short) {
+        } else if (!selfMarked || layout.short) {
             Column(
                 Modifier.weight(1f).widthIn(max = ReadableWidth).verticalScroll(scroll).padding(vertical = 12.dp),
                 Arrangement.spacedBy(18.dp),
             ) {
-                question(if (choosing) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().height(220.dp))
+                question(if (selfMarked) Modifier.fillMaxWidth().height(220.dp) else Modifier.fillMaxWidth())
                 answers()
             }
         } else {
@@ -306,70 +312,63 @@ private fun Choices(state: StudyState, layout: Layout, onPick: (String) -> Unit)
     }
 }
 
+/** The app marks picked and typed answers. Only question and answer cards need the user to say if they knew it. */
 @Composable
-private fun Actions(state: StudyState, choosing: Boolean, vm: StudyViewModel) {
+private fun Actions(state: StudyState, vm: StudyViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (choosing) {
+        val note = when {
+            state.picked?.isBlank() == true -> "No problem. You'll see this card again soon."
+            state.pickedWrong -> "Not quite. You'll see this card again soon."
+            state.picked != null -> "Correct."
+            state.item?.card?.type == CardType.MultipleChoice -> "Try to answer in your head before you look at the choices."
+            else -> null
+        }
+        if (note != null) {
             Text(
-                when {
-                    state.picked == null -> "Try to answer in your head before you look at the choices."
-                    state.pickedWrong -> "Not quite. You'll see this card again soon."
-                    vm.cram -> "Correct."
-                    else -> "Correct. How well did you know it?"
-                },
+                note,
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
         when {
-            state.pickedWrong -> MainButton("Next card", vm::next)
-            state.revealed && vm.cram -> CramButtons(choosing, vm::rate)
-            state.revealed -> Ratings(state.waits, if (choosing) Rating.entries - Rating.Again else Rating.entries, vm::rate)
-            !choosing -> MainButton("Show answer", vm::reveal)
-        }
-    }
-}
-
-/** Cramming has no schedule to set, so knowing it or not is all that matters. */
-@Composable
-private fun CramButtons(choosing: Boolean, onRate: (Rating) -> Unit) {
-    MainButton(if (choosing) "Next card" else "I knew it", { onRate(Rating.Good) })
-    if (!choosing) SecondButton("Show it again", { onRate(Rating.Again) })
-}
-
-@Composable
-private fun Ratings(waits: Map<Rating, String>, ratings: List<Rating>, onRate: (Rating) -> Unit) {
-    BoxWithConstraints {
-        // Large text or a narrow space needs two rows of two instead of four squeezed buttons.
-        val scale = LocalDensity.current.fontScale
-        val perRow = if (maxWidth / ratings.size < 74.dp * scale) 2 else ratings.size
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ratings.chunked(perRow).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { rating -> RatingButton(rating, waits[rating].orEmpty(), { onRate(rating) }, Modifier.weight(1f)) }
-                }
+            state.picked != null -> {
+                // With a real keyboard, Enter then goes on to the next card.
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                MainButton("Next card", vm::next, Modifier.focusRequester(focus))
+                if (state.undecided && state.picked.isNotBlank()) SecondButton("My answer was right too", vm::countAsRight)
             }
+            state.typing -> TypeAnswer(state, vm::pick)
+            state.revealed -> {
+                MainButton("I knew it", { vm.answer(knewIt = true) })
+                SecondButton("I didn't know it", { vm.answer(knewIt = false) })
+            }
+            state.item?.card?.type == CardType.QuestionAnswer -> MainButton("Show answer", vm::reveal)
         }
     }
 }
 
 @Composable
-private fun RatingButton(rating: Rating, wait: String, onClick: () -> Unit, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val main = rating == Rating.Good
-    Surface(
-        onClick,
-        modifier.heightIn(min = 64.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = if (main) colors.primary else colors.surfaceContainer,
-        contentColor = if (main) colors.onPrimary else colors.onSurface,
-        border = if (main) null else BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Column(Modifier.padding(vertical = 8.dp, horizontal = 4.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Text(rating.name, style = MaterialTheme.typography.titleMedium)
-            Text(wait, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-        }
+private fun TypeAnswer(state: StudyState, onCheck: (String) -> Unit) {
+    val item = state.item ?: return
+    key(item.card.id, item.schedule.updatedAt) {
+        var text by rememberSaveable { mutableStateOf("") }
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        val check = { if (text.isNotBlank()) onCheck(text) }
+        OutlinedTextField(
+            text,
+            { text = it },
+            Modifier.fillMaxWidth().focusRequester(focus),
+            label = { Text("Missing word") },
+            singleLine = true,
+            // Suggestions would give the answer away.
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions { check() },
+        )
+        MainButton("Check", check, enabled = text.isNotBlank())
+        SecondButton("I don't know", { onCheck("") })
     }
 }
 

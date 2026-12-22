@@ -98,12 +98,29 @@ class DeckRepositoryTest {
         val missed = item.schedule
         clock.time += Duration.ofMinutes(2)
         val sameNight = Fsrs.review(Memory(missed.state, missed.step, missed.stability, missed.difficulty), Rating.Good, 0)
-        assertEquals(sameNight, repo.preview(item)[Rating.Good])
+        assertEquals(sameNight, repo.outcome(item, Rating.Good))
 
         val learned = missed.copy(state = CardState.Review)
         clock.time += Duration.ofHours(8)
         val nextDay = Fsrs.review(Memory(learned.state, learned.step, learned.stability, learned.difficulty), Rating.Good, 1)
-        assertEquals(nextDay, repo.preview(item.copy(schedule = learned))[Rating.Good])
+        assertEquals(nextDay, repo.outcome(item.copy(schedule = learned), Rating.Good))
+    }
+
+    @Test
+    fun `a card you keep missing comes back sooner, from right or wrong answers alone`() = runBlocking {
+        suspend fun daysAfter(answers: List<Boolean>): Long {
+            val deck = repo.createDeck("Deck")
+            repo.addCard(deck, card())
+            for (knewIt in answers) {
+                val item = repo.review(repo.dueCards(deck).single(), if (knewIt) Rating.Good else Rating.Again, 1000)
+                clock.time = Instant.ofEpochMilli(item.schedule.due)
+            }
+            return (repo.outcome(repo.dueCards(deck).single(), Rating.Good).wait as Wait.Days).value.toLong()
+        }
+        val easy = daysAfter(listOf(true, true, true, true))
+        val missedOnce = daysAfter(listOf(true, true, false, true))
+        val missedOften = daysAfter(listOf(true, true, false, true, false, true, false, true))
+        assertTrue("$easy > $missedOnce > $missedOften", easy > missedOnce && missedOnce > missedOften)
     }
 
     @Test
@@ -117,11 +134,11 @@ class DeckRepositoryTest {
         val later = repo.allCards(deck)
         assertEquals(dayBefore, later.single { it.card.id == first.card.id }.schedule.due)
         val fresh = later.single { it.card.id == second.card.id }
-        assertEquals(Wait.Days(3), repo.preview(fresh)[Rating.Easy]!!.wait)
+        assertEquals(Wait.Days(3), repo.outcome(fresh, Rating.Easy).wait)
         assertEquals(dayBefore, repo.review(fresh, Rating.Easy, 1000).schedule.due)
 
         clock.time += Duration.ofDays(10) // The exam is over, so normal planning returns.
-        assertTrue((repo.preview(repo.dueCards(deck).first())[Rating.Easy]!!.wait as Wait.Days).value > 8)
+        assertTrue((repo.outcome(repo.dueCards(deck).first(), Rating.Easy).wait as Wait.Days).value > 8)
     }
 
     @Test

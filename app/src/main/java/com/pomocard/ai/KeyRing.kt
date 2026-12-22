@@ -6,6 +6,9 @@ import com.pomocard.data.AiService
 import com.pomocard.data.ApiKey
 import com.pomocard.data.KeyStatus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 private const val FIRST_REST_MS = 60_000L
 private const val LONGEST_REST_MS = 3_600_000L
@@ -34,6 +37,9 @@ class JobMemory {
     internal var lastProblem = ""
 }
 
+/** The question being answered right now: which key was asked, and when. */
+data class Asking(val label: String, val since: Long, val secondTry: Boolean = false)
+
 /** Uses the first ready key and moves to the next when one fails. */
 class KeyRing(
     private val dao: AiDao,
@@ -42,6 +48,11 @@ class KeyRing(
     private val now: () -> Long = System::currentTimeMillis,
     private val retryDelayMs: Long = 2_000,
 ) {
+    private val _asking = MutableStateFlow<Asking?>(null)
+
+    /** Null when no AI is being waited for. */
+    val asking: StateFlow<Asking?> = _asking.asStateFlow()
+
     suspend fun ask(system: String, user: String, memory: JobMemory): String {
         while (true) {
             val usable = dao.keys().filter { it.enabled && it.id !in memory.skipped }
@@ -67,12 +78,16 @@ class KeyRing(
             ?: throw AiError(Trouble.BadKey, "This key can't be unlocked on this device any more. Delete it and add it again.")
         val target = AiTarget(key.service, key.baseUrl, secret)
         return try {
+            _asking.value = Asking(key.label, now())
             client.ask(target, key.model, system, user)
         } catch (error: AiError) {
             if (error.trouble != Trouble.Down) throw error
             Log.w("Pomocard", "${key.service} didn't answer, trying once more", error)
             delay(retryDelayMs)
+            _asking.value = Asking(key.label, now(), secondTry = true)
             client.ask(target, key.model, system, user)
+        } finally {
+            _asking.value = null
         }
     }
 

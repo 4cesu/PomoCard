@@ -8,12 +8,9 @@ import com.pomocard.data.StudyCard
 import com.pomocard.study.CardState
 import com.pomocard.study.Focus
 import com.pomocard.study.FocusTimer
-import com.pomocard.study.Outcome
 import com.pomocard.study.Rating
 import com.pomocard.study.StudyQueue
-import com.pomocard.study.Wait
-import kotlin.math.ceil
-import kotlin.math.roundToInt
+import com.pomocard.study.sameAnswer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,12 +21,19 @@ import kotlinx.coroutines.launch
 data class StudyState(
     val queue: StudyQueue,
     val choices: List<String> = emptyList(),
-    val waits: Map<Rating, String> = emptyMap(),
     val revealed: Boolean = false,
+    /** The choice that was tapped or the word that was typed. Empty means "I don't know". */
     val picked: String? = null,
 ) {
     val item: StudyCard? get() = queue.current
-    val pickedWrong get() = picked != null && picked != item?.card?.answer
+    val typing get() = item?.card?.type == CardType.FillBlank
+    val pickedWrong: Boolean get() {
+        val answer = item?.card?.answer ?: return false
+        return picked != null && if (typing) !sameAnswer(picked, answer) else picked != answer
+    }
+
+    /** A typed miss waits for the user, who may have used another right word. */
+    val undecided get() = typing && pickedWrong
 }
 
 /** @param cram goes through every card of the deck without changing when they come back. */
@@ -50,7 +54,7 @@ class StudyViewModel(
     private var shownAt = 0L
     private var saving = false
 
-    /** Set after a wrong pick: the review is saved at once, and the next card waits for the user. */
+    /** Set after a pick: the review is saved at once, and the next card waits for the user. */
     private var upNext: StudyQueue? = null
 
     init {
@@ -69,16 +73,28 @@ class StudyViewModel(
         val state = _state.value ?: return
         if (state.picked != null) return
         val picked = state.copy(picked = choice, revealed = true)
-        _state.value = picked
-        if (picked.pickedWrong) save(picked, Rating.Again) { upNext = it }
+        if (state.typing) {
+            // Shown like choices: what was typed, if it was wrong, and the right answer.
+            val answer = state.item?.card?.answer ?: return
+            _state.value = picked.copy(choices = listOfNotNull(choice.trim().takeIf { picked.pickedWrong && it.isNotEmpty() }, answer))
+            if (picked.undecided) return
+        } else {
+            _state.value = picked
+        }
+        save(picked, if (picked.pickedWrong) Rating.Again else Rating.Good) { upNext = it }
     }
 
-    fun rate(rating: Rating) {
+    fun answer(knewIt: Boolean) {
         val state = _state.value ?: return
-        if (state.revealed && !state.pickedWrong) save(state, rating, ::moveOn)
+        if (state.revealed && state.picked == null) save(state, if (knewIt) Rating.Good else Rating.Again, ::moveOn)
+    }
+
+    fun countAsRight() {
+        _state.value?.takeIf { it.undecided }?.let { save(it, Rating.Good, ::moveOn) }
     }
 
     fun next() {
+        _state.value?.takeIf { it.undecided }?.let { return save(it, Rating.Again, ::moveOn) }
         val next = upNext ?: return
         upNext = null
         viewModelScope.launch { moveOn(next) }
@@ -97,10 +113,12 @@ class StudyViewModel(
 
     /** Ends the session. The round is saved before the screen closes. */
     fun end(onEnded: () -> Unit) {
-        viewModelScope.launch {
+        val finish: suspend (StudyQueue?) -> Unit = {
             timer.finish()
             onEnded()
         }
+        val miss = _state.value?.takeIf { it.undecided && !saving }
+        if (miss != null) save(miss, Rating.Again, finish) else viewModelScope.launch { finish(null) }
     }
 
     private fun save(state: StudyState, rating: Rating, then: suspend (StudyQueue) -> Unit) {
@@ -143,23 +161,10 @@ class StudyViewModel(
         _state.value = StudyState(
             queue = queue,
             choices = if (card?.type == CardType.MultipleChoice) (card.wrongChoices + card.answer).shuffled() else emptyList(),
-            waits = if (item == null || cram) emptyMap() else repo.preview(item).mapValues { (_, outcome) -> outcome.label() },
         )
     }
 
     private companion object {
         const val CRAM_AGAIN_MS = 60_000L
-    }
-}
-
-private const val DAYS_IN_MONTH = 30.4
-private const val DAYS_IN_YEAR = 365.25
-
-internal fun Outcome.label(): String = when (val wait = wait) {
-    is Wait.Seconds -> "${ceil(wait.value / 60.0).toInt()} min"
-    is Wait.Days -> when {
-        wait.value < 60 -> plural(wait.value, "day")
-        wait.value < 2 * DAYS_IN_YEAR -> "${(wait.value / DAYS_IN_MONTH).roundToInt()} months"
-        else -> "${(wait.value / DAYS_IN_YEAR).roundToInt()} years"
     }
 }

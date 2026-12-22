@@ -26,6 +26,9 @@ class AiTarget(val service: AiService, val baseUrl: String, val secret: String) 
     override fun toString() = "AiTarget($service)"
 }
 
+/** After this long without a full answer, the service counts as down. */
+const val ANSWER_LIMIT_MINUTES = 5L
+
 /** Talks to AI services: Claude in its own format, all others in OpenAI's. */
 class AiClient(private val http: OkHttpClient = defaultHttp, private val now: () -> Long = System::currentTimeMillis) {
 
@@ -117,6 +120,8 @@ class AiClient(private val http: OkHttpClient = defaultHttp, private val now: ()
             .followRedirects(false)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(180, TimeUnit.SECONDS)
+            // Some services drip blanks while they think, so silence alone doesn't show that one is stuck.
+            .callTimeout(ANSWER_LIMIT_MINUTES, TimeUnit.MINUTES)
             .build()
     }
 }
