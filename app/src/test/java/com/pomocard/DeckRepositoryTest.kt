@@ -193,8 +193,10 @@ class DeckRepositoryTest {
             queue = queue.answered(repo.review(queue.current!!, rating, 1000), rating, repo.now())
         }
 
+        assertEquals(0, queue.stillLearning)
         answer(Rating.Again)
         assertEquals(0, queue.finished)
+        assertEquals(1, queue.stillLearning)
         answer(Rating.Easy)
         clock.time += Duration.ofMinutes(2) // The missed card is due again, but one card is already showing.
         answer(Rating.Easy)
@@ -204,6 +206,7 @@ class DeckRepositoryTest {
 
         assertNull(queue.current)
         assertEquals(3, queue.finished)
+        assertEquals(0, queue.stillLearning)
         assertEquals(0f, queue.left)
         assertEquals(setOf(missedId), queue.missed)
     }

@@ -140,6 +140,9 @@ fun rememberTimeLeft(focus: Focus?): Long = produceState(focus?.left(System.curr
 
 private const val TICK_MS = 250L
 
+private fun progress(queue: StudyQueue) =
+    (if (queue.stillLearning > 0) "${queue.stillLearning} learning\n" else "") + "${queue.finished} of ${queue.total} done"
+
 @Composable
 private fun SessionBar(
     queue: StudyQueue,
@@ -153,11 +156,11 @@ private fun SessionBar(
     Row(Modifier.fillMaxWidth().widthIn(max = 1100.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         ActionIcon(Icons.Close, "End session", onClose)
         Text(
-            if (focus != null && left == 0L) "Time's up. Finish this card first." else "${queue.finished} of ${queue.total} done",
-            Modifier.weight(1f).padding(horizontal = 8.dp),
+            if (focus != null && left == 0L) "Time's up. Finish this card first." else progress(queue),
+            Modifier.weight(1f).padding(horizontal = 4.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (queue.stillLearning > 0) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!bigClock && focus != null) {

@@ -16,13 +16,15 @@ data class StudyQueue(
     private val remaining = waiting.size + learning.size + if (current == null) 0 else 1
     val finished = total - remaining
 
+    /** Answered cards that come back before they are done. */
+    val stillLearning = (waiting + learning + listOfNotNull(current)).count { it.schedule.state.let { s -> s == CardState.Learning || s == CardState.Relearning } }
+
     /** Share of the session still to do, from 1 (start) to 0 (done). */
     val left = if (total == 0) 0f else remaining.toFloat() / total
 
     /** @param updated the current card with its new schedule. */
     fun answered(updated: StudyCard, rating: Rating, now: Long): StudyQueue {
-        val stillLearning = updated.schedule.state != CardState.Review
-        val again = if (stillLearning) learning + updated else learning
+        val again = if (updated.schedule.state != CardState.Review) learning + updated else learning
         val next = again.filter { it.schedule.due <= now }.minByOrNull { it.schedule.due }
             ?: waiting.firstOrNull()
             ?: again.minByOrNull { it.schedule.due }
